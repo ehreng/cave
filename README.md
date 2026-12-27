@@ -10,7 +10,7 @@ invented data.
 > new accounts, Postgres-backed storage for deployment (file store for
 > local dev), and a protected terminal shell whose panels are honestly
 > labeled `OFFLINE`/empty. Deployment target for mobile testing is
-> `cave.82083.net` on Vercel + Neon — see
+> `caveterminal.com` on Vercel + Neon — see
 > [`docs/deploy.md`](./docs/deploy.md). Market,
 > intel, map, venture, and bot integrations are not wired yet — they land
 > one vertical slice at a time, each with a real source, a timestamp, and a
@@ -100,12 +100,12 @@ Passkeys require a **secure context on a real domain**. A LAN IP address
 plain HTTP on a public host.
 
 1. Deploy to an HTTPS domain. The planned deployment is
-   `cave.82083.net` on Vercel + Neon Postgres — full steps in
+   `caveterminal.com` on Vercel + Neon Postgres — full steps in
    [`docs/deploy.md`](./docs/deploy.md).
 2. Set env for that domain:
    ```bash
-   CAVE_RP_ID=cave.82083.net
-   CAVE_ORIGIN=https://cave.82083.net
+   CAVE_RP_ID=caveterminal.com
+   CAVE_ORIGIN=https://caveterminal.com
    AUTH_SECRET=...   # long random value
    DATABASE_URL=...  # Neon pooled connection string
    ```
@@ -127,8 +127,8 @@ domain before registering credentials you care about.
 | --- | --- | --- |
 | `AUTH_SECRET` | Production | HMAC-signs session + challenge cookies. `openssl rand -base64 48`. Dev fallback: generated into `.data/auth-secret`. |
 | `DATABASE_URL` | Production | Postgres connection string (Neon pooled string on Vercel). When set, users/credentials live in Postgres; when unset, the local file store under `.data/` is used. |
-| `CAVE_RP_ID` | Production | WebAuthn Relying Party ID, e.g. `cave.82083.net`. Falls back to request Host if unset. |
-| `CAVE_ORIGIN` | Production | Expected origin, e.g. `https://cave.82083.net`. Falls back to request Host/proto if unset. |
+| `CAVE_RP_ID` | Production | WebAuthn Relying Party ID, e.g. `caveterminal.com`. Falls back to request Host if unset. |
+| `CAVE_ORIGIN` | Production | Expected origin, e.g. `https://caveterminal.com`. Falls back to request Host/proto if unset. |
 | `CAVE_REGISTRATION_MODE` | No | `open`, `invite`, or `closed` for new accounts. Default: `open` in development, `invite` in production. |
 | `CAVE_INVITE_CODE` | Invite mode | Shared invite code required to create an account. Compared in constant time. If invite mode is on and this is missing, registration fails closed. |
 

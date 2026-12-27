@@ -46,7 +46,7 @@ of read views from write/alert/export actions.
 | `src/lib/auth.ts` | Sessions, challenges, RP config, rate limiting |
 | `src/lib/store.ts` | User/credential store (Postgres when `DATABASE_URL` set; file-based local fallback) |
 | `db/schema.sql` | Postgres schema (keep in sync with `SCHEMA_SQL` in `src/lib/store.ts`) |
-| `docs/deploy.md` | Deploy plan for cave.82083.net (Vercel + Neon) |
+| `docs/deploy.md` | Deploy plan for caveterminal.com (Vercel + Neon) |
 
 ## Working notes
 

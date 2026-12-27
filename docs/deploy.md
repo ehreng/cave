@@ -1,12 +1,12 @@
-# Deploying Cave to cave.82083.net
+# Deploying Cave to caveterminal.com
 
 Target: **Vercel** (Next.js hosting) + **Neon Postgres** (via the Vercel
-marketplace) on the custom domain **cave.82083.net**, for mobile + desktop
+marketplace) on the custom domain **caveterminal.com**, for mobile + desktop
 passkey testing.
 
 > **Passkeys are domain-bound.** Credentials created on
-> `cave.82083.net` only work on `cave.82083.net` (RP ID
-> `cave.82083.net`). Localhost passkeys will not work here, and moving to
+> `caveterminal.com` only work on `caveterminal.com` (RP ID
+> `caveterminal.com`). Localhost passkeys will not work here, and moving to
 > a different domain later orphans every registered credential. This
 > domain choice is effectively permanent for existing accounts.
 
@@ -49,8 +49,8 @@ Set in Vercel project → Settings → Environment Variables:
 | --- | --- |
 | `DATABASE_URL` | Set by the Neon integration (pooled string). Do not paste it into chat, issues, or the repo. |
 | `AUTH_SECRET` | Long random value. Generate locally: `openssl rand -base64 48`. Rotating it invalidates all sessions and challenges. |
-| `CAVE_RP_ID` | `cave.82083.net` |
-| `CAVE_ORIGIN` | `https://cave.82083.net` |
+| `CAVE_RP_ID` | `caveterminal.com` |
+| `CAVE_ORIGIN` | `https://caveterminal.com` |
 | `CAVE_REGISTRATION_MODE` | `invite` for first deploy (see step 6). |
 | `CAVE_INVITE_CODE` | A long random code only you know, e.g. `openssl rand -base64 24`. Required in invite mode; if missing, registration fails closed with a server error. Never commit it. |
 
@@ -59,32 +59,28 @@ Notes:
 - `CAVE_RP_ID` / `CAVE_ORIGIN` must match the domain exactly, or every
   passkey ceremony fails verification.
 - Preview deployments get different hostnames; passkeys registered on
-  `cave.82083.net` will not work on preview URLs, and vice versa. Test
+  `caveterminal.com` will not work on preview URLs, and vice versa. Test
   passkeys on the production domain only.
 
 ## 4. Custom domain + DNS
 
-1. Vercel project → Settings → Domains → Add **`cave.82083.net`**.
-2. At the DNS provider for `82083.net`, add the record Vercel asks for.
-   For a subdomain this is normally:
-
-   | Type | Name | Value | TTL |
-   | --- | --- | --- | --- |
-   | CNAME | `cave` | `cname.vercel-dns.com` | 300 (or provider default) |
-
-   If Vercel shows a different target/value, use exactly what it shows.
+1. Vercel project → Settings → Domains → Add **`caveterminal.com`**.
+2. At Porkbun (DNS provider for `caveterminal.com`), add the records
+   Vercel asks for. For an apex domain this is normally an A record for
+   `@` pointing at Vercel, plus a `www` CNAME to `cname.vercel-dns.com`
+   (redirecting www to the apex). Use exactly the values Vercel shows.
 3. Wait for DNS propagation and TLS certificate issuance (Vercel issues
    it automatically once DNS resolves). Until the certificate is live,
    passkey ceremonies will fail — the site must be a secure context on
    the real domain. A LAN IP or plain HTTP will never work for WebAuthn.
-4. Verify `https://cave.82083.net` loads with a valid certificate before
+4. Verify `https://caveterminal.com` loads with a valid certificate before
    testing passkeys.
 
 ## 5. Test matrix (mobile + desktop)
 
 Run in order, on the real domain:
 
-1. **Phone, create account:** open `https://cave.82083.net`, enter a
+1. **Phone, create account:** open `https://caveterminal.com`, enter a
    username + invite code, **Create account + passkey**, approve with
    Face ID / fingerprint / device PIN. Expect: land on `/dashboard`,
    panels labeled `OFFLINE`.
