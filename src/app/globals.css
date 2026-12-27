@@ -169,3 +169,16 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   display: flex; gap: 8px; margin-top: 16px; border-top: 1px solid var(--line);
   padding-top: 10px; flex-wrap: wrap;
 }
+
+/* Live panels: odds list + headline links. Hairlines, tabular nums,
+   restrained link styling (no tracker-blue, no underline noise). */
+.panel a { color: var(--text); text-decoration: none; }
+.panel a:hover { color: var(--accent); text-decoration: underline; }
+.odds-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.odds-list li {
+  display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap;
+  border-top: 1px solid var(--line); padding: 6px 0;
+}
+.odds-list li:first-child { border-top: none; }
+.odds-list a { flex: 1 1 320px; min-width: 0; overflow-wrap: anywhere; }
+.odds-prob { color: var(--accent); white-space: nowrap; }

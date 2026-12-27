@@ -186,10 +186,24 @@ Read this before deploying anywhere reachable:
 4. **No session revocation list.** Sign-out clears the cookie; a copied
    cookie stays valid until expiry or `AUTH_SECRET` rotation.
 5. **Domain binding.** See "Passkeys are domain-bound" above.
-6. **Panels are placeholders.** NOW/MAP/VENTURE/BOTS data, the command
+6. **Some panels are placeholders.** MAP/VENTURE/BOTS data, the command
    palette, thesis/watch/portfolio writes, alerts, and exports are not
    implemented. Write actions will only land behind server-side auth,
    validation, persistence, and audit logging.
+
+## Data sources (server-side only)
+
+All fetches happen on the server; the browser talks only to Cave. Every
+panel carries LIVE / CACHED / OFFLINE + source + `as_of`; failures render
+OFFLINE, never stale-as-live.
+
+- **Odds:** Polymarket Gamma API (`gamma-api.polymarket.com`), top active
+  markets by 24h volume, 60s cache.
+- **News:** BBC World, NPR, and Al Jazeera RSS, merged newest-first,
+  capped with overflow count, 300s cache.
+- **Markets:** Coinbase public spot (BTC/ETH), 60s cache. Brent–WTI,
+  yields, VIX, and gold stay OFFLINE until a reliable free source is
+  verified — no scraping, no invented prints.
 
 ## Roadmap (next slices, in order)
 
