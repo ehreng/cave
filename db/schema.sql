@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS cave_thesis (
   body TEXT NOT NULL DEFAULT '',
   conviction INT NOT NULL DEFAULT 3,
   horizon TEXT NOT NULL DEFAULT '',
+  idempotency_key TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   CONSTRAINT cave_thesis_user_fk
@@ -61,6 +62,7 @@ CREATE TABLE IF NOT EXISTS cave_watchlist (
   symbol TEXT NOT NULL,
   label TEXT NOT NULL DEFAULT '',
   note TEXT NOT NULL DEFAULT '',
+  idempotency_key TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   CONSTRAINT cave_watchlist_user_fk
     FOREIGN KEY (user_id) REFERENCES cave_users (id) ON DELETE CASCADE,
@@ -78,6 +80,7 @@ CREATE TABLE IF NOT EXISTS cave_positions (
   -- cost_basis is per-unit cost as entered by the user (not a live price)
   cost_basis NUMERIC NOT NULL DEFAULT 0,
   note TEXT NOT NULL DEFAULT '',
+  idempotency_key TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   CONSTRAINT cave_positions_user_fk
@@ -95,10 +98,40 @@ CREATE TABLE IF NOT EXISTS cave_audit (
   action TEXT NOT NULL,
   entity TEXT NOT NULL,
   detail TEXT NOT NULL DEFAULT '',
+  -- actor username, coarse UA family, per-action correlation id
+  actor TEXT,
+  actor_id TEXT,
+  device_hint TEXT,
+  request_id TEXT,
+  summary TEXT,
+  payload_hash TEXT,
+  idempotency_key TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   CONSTRAINT cave_audit_user_fk
     FOREIGN KEY (user_id) REFERENCES cave_users (id) ON DELETE CASCADE
 );
+
+-- Audit metadata columns for databases created before they existed.
+ALTER TABLE cave_audit ADD COLUMN IF NOT EXISTS actor TEXT;
+ALTER TABLE cave_audit ADD COLUMN IF NOT EXISTS actor_id TEXT;
+ALTER TABLE cave_audit ADD COLUMN IF NOT EXISTS device_hint TEXT;
+ALTER TABLE cave_audit ADD COLUMN IF NOT EXISTS request_id TEXT;
+ALTER TABLE cave_audit ADD COLUMN IF NOT EXISTS summary TEXT;
+ALTER TABLE cave_audit ADD COLUMN IF NOT EXISTS payload_hash TEXT;
+ALTER TABLE cave_audit ADD COLUMN IF NOT EXISTS idempotency_key TEXT;
+ALTER TABLE cave_thesis ADD COLUMN IF NOT EXISTS idempotency_key TEXT;
+ALTER TABLE cave_watchlist ADD COLUMN IF NOT EXISTS idempotency_key TEXT;
+ALTER TABLE cave_positions ADD COLUMN IF NOT EXISTS idempotency_key TEXT;
+
+-- Idempotency: one row per (user, key) on entities and audit alike.
+CREATE UNIQUE INDEX IF NOT EXISTS cave_thesis_user_idem_idx
+  ON cave_thesis (user_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS cave_watchlist_user_idem_idx
+  ON cave_watchlist (user_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS cave_positions_user_idem_idx
+  ON cave_positions (user_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS cave_audit_user_idem_idx
+  ON cave_audit (user_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
 
 CREATE INDEX IF NOT EXISTS cave_audit_user_id_idx
   ON cave_audit (user_id, created_at DESC);

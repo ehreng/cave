@@ -38,9 +38,10 @@ export async function headerStatusFromFeeds(): Promise<TerminalStatus> {
     getMarkets(),
   ]);
   const liveCount = [odds, news, markets].filter(
-    (f) => f.status !== 'OFFLINE',
+    (f) => f.status === 'LIVE' || f.status === 'CACHED',
   ).length;
-  return liveCount === 3 ? 'LIVE' : liveCount > 0 ? 'DEGRADED' : 'OFFLINE';
+  const anyData = [odds, news, markets].some((f) => f.status !== 'OFFLINE');
+  return liveCount === 3 ? 'LIVE' : anyData ? 'DEGRADED' : 'OFFLINE';
 }
 
 export default function TerminalChrome({

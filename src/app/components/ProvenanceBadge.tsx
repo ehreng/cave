@@ -7,7 +7,13 @@
  * No client clock: as_of is supplied by the server data layer,
  * so there is no hydration risk. See AGENTS.md golden rule 1.
  */
-export type ProvenanceStatus = 'LIVE' | 'CACHED' | 'OFFLINE' | 'MODEL';
+export type ProvenanceStatus =
+  | 'LIVE'
+  | 'CACHED'
+  | 'STALE'
+  | 'OFFLINE'
+  | 'MODEL'
+  | 'UNAVAILABLE';
 
 export default function ProvenanceBadge({
   status,
@@ -19,7 +25,16 @@ export default function ProvenanceBadge({
   asOf?: string | null;
   source?: string;
 }) {
-  const cls = status === 'LIVE' ? 'tag tag-live' : 'tag';
+  // MODEL is visually unmistakable vs a live print: filled violet pill,
+  // never the green LIVE treatment. Inference must not read as tape.
+  const cls =
+    status === 'LIVE'
+      ? 'tag tag-live'
+      : status === 'MODEL'
+        ? 'tag tag-model'
+        : status === 'STALE'
+          ? 'tag tag-stale'
+          : 'tag';
   return (
     <span className={cls}>
       {status}

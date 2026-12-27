@@ -90,6 +90,11 @@ export default function CommandPalette({
   const historyRef = useRef<string[]>([]);
   const historyIdxRef = useRef<number | null>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  // Reuse one idempotency key per identical THESIS capture so a retry /
+  // double-Enter cannot write the thesis twice (server also dedupes).
+  const thesisKeyRef = useRef<{ title: string; key: string } | null>(null);
+  const watchKeyRef = useRef<{ symbol: string; key: string } | null>(null);
 
   useEffect(() => {
     setMounted(true);
@@ -226,7 +231,13 @@ export default function CommandPalette({
           }
           setBusy(true);
           try {
-            const res = await addWatchlist({ symbol, label: '', note: '' });
+            if (watchKeyRef.current?.symbol !== symbol) {
+              watchKeyRef.current = { symbol, key: crypto.randomUUID() };
+            }
+            const res = await addWatchlist(
+              { symbol, label: '', note: '' },
+              watchKeyRef.current.key,
+            );
             if ('error' in res) {
               setResult({ kind: 'error', lines: [res.error] });
             } else {
@@ -252,12 +263,13 @@ export default function CommandPalette({
           setBusy(true);
           try {
             // Quick capture: neutral defaults, editable in VENTURE.
-            const res = await createThesis({
-              title: arg,
-              body: '',
-              conviction: 3,
-              horizon: '',
-            });
+            if (thesisKeyRef.current?.title !== arg) {
+              thesisKeyRef.current = { title: arg, key: crypto.randomUUID() };
+            }
+            const res = await createThesis(
+              { title: arg, body: '', conviction: 3, horizon: '' },
+              thesisKeyRef.current.key,
+            );
             if ('error' in res) {
               setResult({ kind: 'error', lines: [res.error] });
             } else {
@@ -347,9 +359,32 @@ export default function CommandPalette({
         >
           <div
             className="cp-dialog"
+            ref={dialogRef}
             role="dialog"
             aria-modal="true"
             aria-label="Command palette"
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                closePalette();
+                return;
+              }
+              if (e.key !== 'Tab' || !dialogRef.current) return;
+              // Focus trap-lite: cycle Tab within the dialog only.
+              const focusables = dialogRef.current.querySelectorAll<HTMLElement>(
+                'input:not(:disabled), button:not(:disabled)',
+              );
+              if (focusables.length === 0) return;
+              const first = focusables[0];
+              const last = focusables[focusables.length - 1];
+              if (e.shiftKey && document.activeElement === first) {
+                e.preventDefault();
+                last.focus();
+              } else if (!e.shiftKey && document.activeElement === last) {
+                e.preventDefault();
+                first.focus();
+              }
+            }}
           >
             <div className="cp-row">
               <label className="cp-prompt" htmlFor="cave-cmd-input">

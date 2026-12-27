@@ -33,7 +33,15 @@ const securityHeaders = [
 const nextConfig = {
   poweredByHeader: false,
   async headers() {
-    return [{ source: '/:path*', headers: securityHeaders }];
+    // Private surfaces (dashboard + API) are never cached by browsers
+    // or intermediaries; pages also verify the session server-side.
+    const noStore = [{ key: 'Cache-Control', value: 'no-store' }];
+    return [
+      { source: '/:path*', headers: securityHeaders },
+      { source: '/dashboard', headers: noStore },
+      { source: '/dashboard/:path*', headers: noStore },
+      { source: '/api/:path*', headers: noStore },
+    ];
   },
 };
 

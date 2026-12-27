@@ -23,8 +23,10 @@ Repo: `ehreng/cave` (public). Cave is **not** in the Nephelis repo.
 ## NOW layout (opening screen)
 
 - Polymarket **ODDS** full-width up top.
-- **NEWS** left/center: text-first, capped list with explicit overflow
-  ("+N more"), at most 2–3 chart/graphic image slots, height-constrained.
+- **NEWS** left/center: text-only, hard cap 8 rows on the primary wire,
+  rest behind an overflow drawer (`details`/`summary`, no JS). No
+  external publisher images: they would leak the reader's IP to third
+  parties and break the zero-tracker rule.
 - **RESILIENCE / SHTF** rail on the right.
 - **MARKETS** (+ divergences/thesis) secondary; **MAP** lower-right on
   desktop. Mobile stacks: odds, news, rail, markets, map.
@@ -73,6 +75,34 @@ session-checked, validated, rate-limited, user-isolated. Command palette
 stays honestly not-connected until a Grok key exists. BOTS registry all
 OFFLINE. Founder steer: data-rich environment for fast decisions and
 seeing the world clearly; density over conversation.
+
+## Gemini feedback round (2026-12-27)
+
+Applied: POSTURE one line per metric with `as_of`/STALE age tags and
+MOVERS/HAZARDS/BOOK jump-to-panel links; news hard cap 8 + overflow
+drawer, text-only (no external images — IP-leak/tracker decision);
+DIVERGENCES distinct filled MODEL pill + formula/window/source-ids +
+inspect-inputs drawer; audit entries record actor, coarse device hint
+(UA family only), and per-action request id (idempotent schema
+migration + file-store parity); thesis/position double-submit guard
+(idempotency key + 15s identical-create dedupe window); export field
+allowlist (no auth/session material); MAP active regions sorted first
+with exact counts + `last_ok`; palette focus trap-lite (Tab cycles,
+Esc closes, focus returns to opener); BOTS read-only Grok-lane spec
+link, still 0 bots / $0; private routes (`/dashboard*`, `/api/*`)
+serve `Cache-Control: no-store`.
+Contract alignment (docs/muse-handoff-cave.md §3): client UUID
+idempotency key per submit, persisted unique per user on entity + audit
+rows — replay returns prior result, no duplicate thesis/position/
+watchlist/audit rows (file-store replay test passes; Postgres via
+unique partial indexes). Audit: actorId, deviceHint (UA family only),
+requestId, summary, payloadHash (sha256 canonical payload). Export
+bundle: exportedAt, provenance UNAVAILABLE, valuationNote, theses/
+watchlist/positions (liveMark: null), auditLog — allowlist only.
+Provenance tiers LIVE/CACHED/STALE/OFFLINE/MODEL/UNAVAILABLE; past-TTL
+values render STALE with as_of age, failures OFFLINE with message.
+Deferred: passkey-recovery confirmation and closing registration are
+founder actions, not code; graphics in news stay off per above.
 
 ## How to propose changes
 

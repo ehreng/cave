@@ -1,4 +1,7 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { headers } from 'next/headers';
 import { getSession } from '@/lib/auth';
+import { buildExportPayload } from '@/lib/exportPayload';
 import {
   addAuditEntry,
   listAudit,
@@ -27,7 +30,18 @@ export async function GET(): Promise<Response> {
   }
 
   try {
-    await addAuditEntry(session.userId, 'export.download', 'export', 'cave-export.json');
+    const ua = (await headers().catch(() => null))?.get('user-agent') ?? '';
+    const deviceHint = `${/Firefox\//.test(ua) ? 'Firefox' : /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Other'}/${/iPhone|iPad/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Mac OS X/.test(ua) ? 'macOS' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'Other'}`;
+    await addAuditEntry(session.userId, 'export.download', 'export', 'cave-export.json', {
+      actor: session.username,
+      actorId: session.userId,
+      deviceHint,
+      requestId: randomUUID(),
+      summary: 'Export bundle downloaded (allowlist fields only)',
+      payloadHash: createHash('sha256')
+        .update(JSON.stringify({ action: 'export.download', format: 'json' }))
+        .digest('hex'),
+    });
     const [thesis, watchlist, positions, audit] = await Promise.all([
       listTheses(session.userId),
       listWatchlist(session.userId),
@@ -35,14 +49,13 @@ export async function GET(): Promise<Response> {
       listAudit(session.userId, 1000),
     ]);
 
-    const payload = {
-      exported_at: new Date().toISOString(),
-      user: { username: session.username },
+    // Field allowlist: no auth/session/credential material can leak.
+    const payload = buildExportPayload({
       thesis,
       watchlist,
       positions,
       audit,
-    };
+    });
 
     return new Response(JSON.stringify(payload, null, 2), {
       status: 200,

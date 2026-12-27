@@ -55,6 +55,7 @@ export interface CaveThesis {
   /** 1 (low) .. 5 (high) */
   conviction: number;
   horizon: string;
+  idempotencyKey?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -72,6 +73,7 @@ export interface CaveWatchlistEntry {
   symbol: string;
   label: string;
   note: string;
+  idempotencyKey?: string | null;
   createdAt: string;
 }
 
@@ -89,6 +91,7 @@ export interface CavePosition {
   /** Per-unit cost as entered by the user. Never a live price. */
   costBasis: number;
   note: string;
+  idempotencyKey?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -106,7 +109,32 @@ export interface CaveAuditEntry {
   action: string;
   entity: string;
   detail: string;
+  /** Username of the actor (session), null on pre-metadata rows. */
+  actor: string | null;
+  /** Actor user id (contract field; equals userId for own writes). */
+  actorId: string | null;
+  /** Human summary of the write (mirrors detail). */
+  summary: string | null;
+  /** sha256 hex of the canonical write payload, null on old rows. */
+  payloadHash: string | null;
+  /** Client idempotency key, unique per user when present. */
+  idempotencyKey: string | null;
+  /** Coarse UA family only (e.g. "Chrome/macOS"), never a fingerprint. */
+  deviceHint: string | null;
+  /** Per-action correlation id (crypto.randomUUID at the action layer). */
+  requestId: string | null;
   createdAt: string;
+}
+
+/** Audit metadata supplied by the action/route layer per write. */
+export interface AuditMeta {
+  actor?: string | null;
+  actorId?: string | null;
+  deviceHint?: string | null;
+  requestId?: string | null;
+  summary?: string | null;
+  payloadHash?: string | null;
+  idempotencyKey?: string | null;
 }
 
 export interface PortfolioSummary {
@@ -175,6 +203,7 @@ CREATE TABLE IF NOT EXISTS cave_thesis (
   body TEXT NOT NULL DEFAULT '',
   conviction INT NOT NULL DEFAULT 3,
   horizon TEXT NOT NULL DEFAULT '',
+  idempotency_key TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   CONSTRAINT cave_thesis_user_fk
@@ -192,6 +221,7 @@ CREATE TABLE IF NOT EXISTS cave_watchlist (
   symbol TEXT NOT NULL,
   label TEXT NOT NULL DEFAULT '',
   note TEXT NOT NULL DEFAULT '',
+  idempotency_key TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   CONSTRAINT cave_watchlist_user_fk
     FOREIGN KEY (user_id) REFERENCES cave_users (id) ON DELETE CASCADE,
@@ -208,6 +238,7 @@ CREATE TABLE IF NOT EXISTS cave_positions (
   quantity NUMERIC NOT NULL DEFAULT 0,
   cost_basis NUMERIC NOT NULL DEFAULT 0,
   note TEXT NOT NULL DEFAULT '',
+  idempotency_key TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   CONSTRAINT cave_positions_user_fk
@@ -225,10 +256,39 @@ CREATE TABLE IF NOT EXISTS cave_audit (
   action TEXT NOT NULL,
   entity TEXT NOT NULL,
   detail TEXT NOT NULL DEFAULT '',
+  actor TEXT,
+  actor_id TEXT,
+  device_hint TEXT,
+  request_id TEXT,
+  summary TEXT,
+  payload_hash TEXT,
+  idempotency_key TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   CONSTRAINT cave_audit_user_fk
     FOREIGN KEY (user_id) REFERENCES cave_users (id) ON DELETE CASCADE
 );
+
+-- Audit metadata columns for databases created before they existed.
+ALTER TABLE cave_audit ADD COLUMN IF NOT EXISTS actor TEXT;
+ALTER TABLE cave_audit ADD COLUMN IF NOT EXISTS actor_id TEXT;
+ALTER TABLE cave_audit ADD COLUMN IF NOT EXISTS device_hint TEXT;
+ALTER TABLE cave_audit ADD COLUMN IF NOT EXISTS request_id TEXT;
+ALTER TABLE cave_audit ADD COLUMN IF NOT EXISTS summary TEXT;
+ALTER TABLE cave_audit ADD COLUMN IF NOT EXISTS payload_hash TEXT;
+ALTER TABLE cave_audit ADD COLUMN IF NOT EXISTS idempotency_key TEXT;
+ALTER TABLE cave_thesis ADD COLUMN IF NOT EXISTS idempotency_key TEXT;
+ALTER TABLE cave_watchlist ADD COLUMN IF NOT EXISTS idempotency_key TEXT;
+ALTER TABLE cave_positions ADD COLUMN IF NOT EXISTS idempotency_key TEXT;
+
+-- Idempotency: one row per (user, key) on entities and audit alike.
+CREATE UNIQUE INDEX IF NOT EXISTS cave_thesis_user_idem_idx
+  ON cave_thesis (user_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS cave_watchlist_user_idem_idx
+  ON cave_watchlist (user_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS cave_positions_user_idem_idx
+  ON cave_positions (user_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS cave_audit_user_idem_idx
+  ON cave_audit (user_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
 
 CREATE INDEX IF NOT EXISTS cave_audit_user_id_idx
   ON cave_audit (user_id, created_at DESC);
@@ -287,6 +347,7 @@ interface ThesisRow {
   body: string;
   conviction: number;
   horizon: string;
+  idempotency_key?: string | null;
   created_at: Date | string;
   updated_at: Date | string;
 }
@@ -297,6 +358,7 @@ interface WatchlistRow {
   symbol: string;
   label: string;
   note: string;
+  idempotency_key?: string | null;
   created_at: Date | string;
 }
 
@@ -307,6 +369,7 @@ interface PositionRow {
   quantity: string | number;
   cost_basis: string | number;
   note: string;
+  idempotency_key?: string | null;
   created_at: Date | string;
   updated_at: Date | string;
 }
@@ -317,6 +380,13 @@ interface AuditRow {
   action: string;
   entity: string;
   detail: string;
+  actor: string | null;
+  actor_id: string | null;
+  device_hint: string | null;
+  request_id: string | null;
+  summary: string | null;
+  payload_hash: string | null;
+  idempotency_key: string | null;
   created_at: Date | string;
 }
 
@@ -328,6 +398,7 @@ function mapThesis(row: ThesisRow): CaveThesis {
     body: row.body,
     conviction: Number(row.conviction),
     horizon: row.horizon,
+    idempotencyKey: row.idempotency_key ?? null,
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at),
   };
@@ -340,6 +411,7 @@ function mapWatchlistEntry(row: WatchlistRow): CaveWatchlistEntry {
     symbol: row.symbol,
     label: row.label,
     note: row.note,
+    idempotencyKey: row.idempotency_key ?? null,
     createdAt: toIso(row.created_at),
   };
 }
@@ -352,6 +424,7 @@ function mapPosition(row: PositionRow): CavePosition {
     quantity: Number(row.quantity),
     costBasis: Number(row.cost_basis),
     note: row.note,
+    idempotencyKey: row.idempotency_key ?? null,
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at),
   };
@@ -364,6 +437,13 @@ function mapAuditEntry(row: AuditRow): CaveAuditEntry {
     action: row.action,
     entity: row.entity,
     detail: row.detail,
+    actor: row.actor ?? null,
+    actorId: row.actor_id ?? null,
+    deviceHint: row.device_hint ?? null,
+    requestId: row.request_id ?? null,
+    summary: row.summary ?? row.detail,
+    payloadHash: row.payload_hash ?? null,
+    idempotencyKey: row.idempotency_key ?? null,
     createdAt: toIso(row.created_at),
   };
 }
@@ -459,6 +539,9 @@ function mapPgConflict(err: unknown): Error | null {
     if (pgErr.constraint === 'cave_credentials_pkey') return new Error('credential-exists');
     if (pgErr.constraint === 'cave_watchlist_user_symbol_unique') {
       return new Error('watchlist-duplicate');
+    }
+    if (pgErr.constraint?.endsWith('_user_idem_idx')) {
+      return new Error('idempotent-replay');
     }
     return new Error('username-taken');
   }
@@ -597,16 +680,32 @@ const pgStore = {
     return rows.map(mapThesis);
   },
 
-  async createThesis(userId: string, input: ThesisInput): Promise<CaveThesis> {
+  async createThesis(
+    userId: string,
+    input: ThesisInput,
+    idempotencyKey?: string | null,
+  ): Promise<CaveThesis> {
     const now = new Date().toISOString();
-    const rows = await pgQuery<ThesisRow>(
-      `INSERT INTO cave_thesis
-         (id, user_id, title, body, conviction, horizon, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
-       RETURNING id, user_id, title, body, conviction, horizon, created_at, updated_at`,
-      [randomUUID(), userId, input.title, input.body, input.conviction, input.horizon, now],
-    );
-    return mapThesis(rows[0]);
+    try {
+      const rows = await pgQuery<ThesisRow>(
+        `INSERT INTO cave_thesis
+           (id, user_id, title, body, conviction, horizon, idempotency_key, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
+         RETURNING id, user_id, title, body, conviction, horizon, idempotency_key, created_at, updated_at`,
+        [randomUUID(), userId, input.title, input.body, input.conviction, input.horizon, idempotencyKey ?? null, now],
+      );
+      return mapThesis(rows[0]);
+    } catch (err) {
+      if (idempotencyKey && err instanceof Error && err.message === 'idempotent-replay') {
+        const rows = await pgQuery<ThesisRow>(
+          `SELECT id, user_id, title, body, conviction, horizon, idempotency_key, created_at, updated_at
+             FROM cave_thesis WHERE user_id = $1 AND idempotency_key = $2`,
+          [userId, idempotencyKey],
+        );
+        if (rows[0]) return mapThesis(rows[0]);
+      }
+      throw err;
+    }
   },
 
   async updateThesis(
@@ -644,14 +743,27 @@ const pgStore = {
   async addWatchlistEntry(
     userId: string,
     input: WatchlistInput,
+    idempotencyKey?: string | null,
   ): Promise<CaveWatchlistEntry> {
-    const rows = await pgQuery<WatchlistRow>(
-      `INSERT INTO cave_watchlist (id, user_id, symbol, label, note, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6)
-       RETURNING id, user_id, symbol, label, note, created_at`,
-      [randomUUID(), userId, input.symbol, input.label, input.note, new Date().toISOString()],
-    );
-    return mapWatchlistEntry(rows[0]);
+    try {
+      const rows = await pgQuery<WatchlistRow>(
+        `INSERT INTO cave_watchlist (id, user_id, symbol, label, note, idempotency_key, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         RETURNING id, user_id, symbol, label, note, idempotency_key, created_at`,
+        [randomUUID(), userId, input.symbol, input.label, input.note, idempotencyKey ?? null, new Date().toISOString()],
+      );
+      return mapWatchlistEntry(rows[0]);
+    } catch (err) {
+      if (idempotencyKey && err instanceof Error && err.message === 'idempotent-replay') {
+        const rows = await pgQuery<WatchlistRow>(
+          `SELECT id, user_id, symbol, label, note, idempotency_key, created_at
+             FROM cave_watchlist WHERE user_id = $1 AND idempotency_key = $2`,
+          [userId, idempotencyKey],
+        );
+        if (rows[0]) return mapWatchlistEntry(rows[0]);
+      }
+      throw err;
+    }
   },
 
   async removeWatchlistEntry(userId: string, id: string): Promise<boolean> {
@@ -671,16 +783,32 @@ const pgStore = {
     return rows.map(mapPosition);
   },
 
-  async createPosition(userId: string, input: PositionInput): Promise<CavePosition> {
+  async createPosition(
+    userId: string,
+    input: PositionInput,
+    idempotencyKey?: string | null,
+  ): Promise<CavePosition> {
     const now = new Date().toISOString();
-    const rows = await pgQuery<PositionRow>(
-      `INSERT INTO cave_positions
-         (id, user_id, symbol, quantity, cost_basis, note, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
-       RETURNING id, user_id, symbol, quantity, cost_basis, note, created_at, updated_at`,
-      [randomUUID(), userId, input.symbol, input.quantity, input.costBasis, input.note, now],
-    );
-    return mapPosition(rows[0]);
+    try {
+      const rows = await pgQuery<PositionRow>(
+        `INSERT INTO cave_positions
+           (id, user_id, symbol, quantity, cost_basis, note, idempotency_key, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
+         RETURNING id, user_id, symbol, quantity, cost_basis, note, idempotency_key, created_at, updated_at`,
+        [randomUUID(), userId, input.symbol, input.quantity, input.costBasis, input.note, idempotencyKey ?? null, now],
+      );
+      return mapPosition(rows[0]);
+    } catch (err) {
+      if (idempotencyKey && err instanceof Error && err.message === 'idempotent-replay') {
+        const rows = await pgQuery<PositionRow>(
+          `SELECT id, user_id, symbol, quantity, cost_basis, note, idempotency_key, created_at, updated_at
+             FROM cave_positions WHERE user_id = $1 AND idempotency_key = $2`,
+          [userId, idempotencyKey],
+        );
+        if (rows[0]) return mapPosition(rows[0]);
+      }
+      throw err;
+    }
   },
 
   async updatePosition(
@@ -711,32 +839,82 @@ const pgStore = {
     action: string,
     entity: string,
     detail: string,
+    meta?: AuditMeta,
   ): Promise<CaveAuditEntry> {
     // created_at defaults to DB now() (microsecond resolution) so
     // same-millisecond audit writes still order correctly.
-    const rows = await pgQuery<AuditRow>(
-      `INSERT INTO cave_audit (id, user_id, action, entity, detail)
-       VALUES ($1, $2, $3, $4, $5)
-       RETURNING id, user_id, action, entity, detail, created_at`,
-      [randomUUID(), userId, action, entity, detail],
-    );
-    return mapAuditEntry(rows[0]);
+    try {
+      const rows = await pgQuery<AuditRow>(
+        `INSERT INTO cave_audit
+           (id, user_id, action, entity, detail, actor, actor_id, device_hint,
+            request_id, summary, payload_hash, idempotency_key)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+         RETURNING id, user_id, action, entity, detail, actor, actor_id,
+                   device_hint, request_id, summary, payload_hash,
+                   idempotency_key, created_at`,
+        [
+          randomUUID(), userId, action, entity, detail,
+          meta?.actor ?? null, meta?.actorId ?? userId,
+          meta?.deviceHint ?? null, meta?.requestId ?? null,
+          meta?.summary ?? detail, meta?.payloadHash ?? null,
+          meta?.idempotencyKey ?? null,
+        ],
+      );
+      return mapAuditEntry(rows[0]);
+    } catch (err) {
+      // Replay of the same idempotency key returns the prior audit row.
+      if (meta?.idempotencyKey && err instanceof Error && err.message === 'idempotent-replay') {
+        const prior = await pgStore.findAuditByIdempotencyKey(userId, meta.idempotencyKey);
+        if (prior) return prior;
+      }
+      throw err;
+    }
   },
 
   async listAudit(userId: string, limit: number): Promise<CaveAuditEntry[]> {
     const rows = await pgQuery<AuditRow>(
-      `SELECT id, user_id, action, entity, detail, created_at
+      `SELECT id, user_id, action, entity, detail, actor, actor_id,
+              device_hint, request_id, summary, payload_hash,
+              idempotency_key, created_at
          FROM cave_audit WHERE user_id = $1
         ORDER BY created_at DESC LIMIT $2`,
       [userId, limit],
     );
     return rows.map(mapAuditEntry);
   },
+
+  async findAuditByIdempotencyKey(
+    userId: string,
+    idempotencyKey: string,
+  ): Promise<CaveAuditEntry | null> {
+    const rows = await pgQuery<AuditRow>(
+      `SELECT id, user_id, action, entity, detail, actor, actor_id,
+              device_hint, request_id, summary, payload_hash,
+              idempotency_key, created_at
+         FROM cave_audit WHERE user_id = $1 AND idempotency_key = $2 LIMIT 1`,
+      [userId, idempotencyKey],
+    );
+    return rows[0] ? mapAuditEntry(rows[0]) : null;
+  },
 };
 
 // ---------------------------------------------------------------------------
 // File backend (local testing only, DATABASE_URL unset)
 // ---------------------------------------------------------------------------
+
+/** Fill contract fields on pre-metadata audit rows (old .data files). */
+function normalizeAuditEntry(entry: CaveAuditEntry): CaveAuditEntry {
+  return {
+    ...entry,
+    actor: entry.actor ?? null,
+    actorId: entry.actorId ?? entry.userId,
+    deviceHint: entry.deviceHint ?? null,
+    requestId: entry.requestId ?? null,
+    summary: entry.summary ?? entry.detail,
+    payloadHash: entry.payloadHash ?? null,
+    idempotencyKey: entry.idempotencyKey ?? null,
+  };
+}
 
 interface StoreData {
   users: CaveUser[];
@@ -864,10 +1042,20 @@ const fileStore = {
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.createdAt.localeCompare(a.createdAt));
   },
 
-  async createThesis(userId: string, input: ThesisInput): Promise<CaveThesis> {
+  async createThesis(
+    userId: string,
+    input: ThesisInput,
+    idempotencyKey?: string | null,
+  ): Promise<CaveThesis> {
     return withLock(async () => {
       const data = await readData();
       if (!data.users.some((u) => u.id === userId)) throw new Error('user-not-found');
+      if (idempotencyKey) {
+        const prior = data.theses.find(
+          (t) => t.userId === userId && t.idempotencyKey === idempotencyKey,
+        );
+        if (prior) return prior;
+      }
       const now = new Date().toISOString();
       const thesis: CaveThesis = {
         id: randomUUID(),
@@ -876,6 +1064,7 @@ const fileStore = {
         body: input.body,
         conviction: input.conviction,
         horizon: input.horizon,
+        idempotencyKey: idempotencyKey ?? null,
         createdAt: now,
         updatedAt: now,
       };
@@ -925,10 +1114,17 @@ const fileStore = {
   async addWatchlistEntry(
     userId: string,
     input: WatchlistInput,
+    idempotencyKey?: string | null,
   ): Promise<CaveWatchlistEntry> {
     return withLock(async () => {
       const data = await readData();
       if (!data.users.some((u) => u.id === userId)) throw new Error('user-not-found');
+      if (idempotencyKey) {
+        const prior = data.watchlist.find(
+          (w) => w.userId === userId && w.idempotencyKey === idempotencyKey,
+        );
+        if (prior) return prior;
+      }
       if (data.watchlist.some((w) => w.userId === userId && w.symbol === input.symbol)) {
         throw new Error('watchlist-duplicate');
       }
@@ -938,6 +1134,7 @@ const fileStore = {
         symbol: input.symbol,
         label: input.label,
         note: input.note,
+        idempotencyKey: idempotencyKey ?? null,
         createdAt: new Date().toISOString(),
       };
       data.watchlist.push(entry);
@@ -964,10 +1161,20 @@ const fileStore = {
       .sort((a, b) => a.symbol.localeCompare(b.symbol) || a.createdAt.localeCompare(b.createdAt));
   },
 
-  async createPosition(userId: string, input: PositionInput): Promise<CavePosition> {
+  async createPosition(
+    userId: string,
+    input: PositionInput,
+    idempotencyKey?: string | null,
+  ): Promise<CavePosition> {
     return withLock(async () => {
       const data = await readData();
       if (!data.users.some((u) => u.id === userId)) throw new Error('user-not-found');
+      if (idempotencyKey) {
+        const prior = data.positions.find(
+          (pos) => pos.userId === userId && pos.idempotencyKey === idempotencyKey,
+        );
+        if (prior) return prior;
+      }
       const now = new Date().toISOString();
       const position: CavePosition = {
         id: randomUUID(),
@@ -976,6 +1183,7 @@ const fileStore = {
         quantity: input.quantity,
         costBasis: input.costBasis,
         note: input.note,
+        idempotencyKey: idempotencyKey ?? null,
         createdAt: now,
         updatedAt: now,
       };
@@ -1020,16 +1228,30 @@ const fileStore = {
     action: string,
     entity: string,
     detail: string,
+    meta?: AuditMeta,
   ): Promise<CaveAuditEntry> {
     return withLock(async () => {
       const data = await readData();
       if (!data.users.some((u) => u.id === userId)) throw new Error('user-not-found');
+      if (meta?.idempotencyKey) {
+        const prior = data.audit.find(
+          (a) => a.userId === userId && a.idempotencyKey === meta.idempotencyKey,
+        );
+        if (prior) return normalizeAuditEntry(prior);
+      }
       const entry: CaveAuditEntry = {
         id: randomUUID(),
         userId,
         action,
         entity,
         detail,
+        actor: meta?.actor ?? null,
+        actorId: meta?.actorId ?? userId,
+        deviceHint: meta?.deviceHint ?? null,
+        requestId: meta?.requestId ?? null,
+        summary: meta?.summary ?? detail,
+        payloadHash: meta?.payloadHash ?? null,
+        idempotencyKey: meta?.idempotencyKey ?? null,
         createdAt: new Date().toISOString(),
       };
       data.audit.push(entry);
@@ -1048,8 +1270,19 @@ const fileStore = {
         (a, b) =>
           b.entry.createdAt.localeCompare(a.entry.createdAt) || b.index - a.index,
       )
-      .map(({ entry }) => entry)
+      .map(({ entry }) => normalizeAuditEntry(entry))
       .slice(0, limit);
+  },
+
+  async findAuditByIdempotencyKey(
+    userId: string,
+    idempotencyKey: string,
+  ): Promise<CaveAuditEntry | null> {
+    const data = await readData();
+    const prior = data.audit.find(
+      (a) => a.userId === userId && a.idempotencyKey === idempotencyKey,
+    );
+    return prior ? normalizeAuditEntry(prior) : null;
   },
 };
 
@@ -1112,8 +1345,12 @@ export async function listTheses(userId: string): Promise<CaveThesis[]> {
 }
 
 /** Throws 'user-not-found' if userId has no user row. */
-export async function createThesis(userId: string, input: ThesisInput): Promise<CaveThesis> {
-  return store().createThesis(userId, input);
+export async function createThesis(
+  userId: string,
+  input: ThesisInput,
+  idempotencyKey?: string | null,
+): Promise<CaveThesis> {
+  return store().createThesis(userId, input, idempotencyKey);
 }
 
 /** Null when the thesis does not exist or belongs to another user. */
@@ -1142,8 +1379,9 @@ export async function listWatchlist(userId: string): Promise<CaveWatchlistEntry[
 export async function addWatchlistEntry(
   userId: string,
   input: WatchlistInput,
+  idempotencyKey?: string | null,
 ): Promise<CaveWatchlistEntry> {
-  return store().addWatchlistEntry(userId, input);
+  return store().addWatchlistEntry(userId, input, idempotencyKey);
 }
 
 /** False when the entry does not exist or belongs to another user. */
@@ -1160,8 +1398,9 @@ export async function listPositions(userId: string): Promise<CavePosition[]> {
 export async function createPosition(
   userId: string,
   input: PositionInput,
+  idempotencyKey?: string | null,
 ): Promise<CavePosition> {
-  return store().createPosition(userId, input);
+  return store().createPosition(userId, input, idempotencyKey);
 }
 
 /** Null when the position does not exist or belongs to another user. */
@@ -1184,11 +1423,19 @@ export async function addAuditEntry(
   action: string,
   entity: string,
   detail: string,
+  meta?: AuditMeta,
 ): Promise<CaveAuditEntry> {
-  return store().addAuditEntry(userId, action, entity, detail);
+  return store().addAuditEntry(userId, action, entity, detail, meta);
 }
 
 /** Most recent audit entries for one user (limit clamped to 1..1000). */
+export async function findAuditByIdempotencyKey(
+  userId: string,
+  idempotencyKey: string,
+): Promise<CaveAuditEntry | null> {
+  return store().findAuditByIdempotencyKey(userId, idempotencyKey);
+}
+
 export async function listAudit(userId: string, limit = 100): Promise<CaveAuditEntry[]> {
   const clamped = Math.min(1000, Math.max(1, Math.floor(limit) || 100));
   return store().listAudit(userId, clamped);

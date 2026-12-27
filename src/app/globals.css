@@ -241,7 +241,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .rr-title:hover,.mp-title:hover { text-decoration:underline; }
 .mp-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:8px; margin:8px 0; }
 .mp-cell { border:1px solid var(--line); padding:8px; background:repeating-linear-gradient(0deg,transparent,transparent 7px,rgba(255,255,255,.03) 8px),repeating-linear-gradient(90deg,transparent,transparent 7px,rgba(255,255,255,.03) 8px); }
-.mp-cell-hot { border-color:var(--warn); }
+.mp-cell-hot { border-color:var(--accent); } .mp-cell-hot .mp-count { text-decoration:underline; }
 .mp-region { font-size:11px; letter-spacing:.15em; color:var(--muted); }
 .mp-count { font-size:20px; color:var(--accent); font-weight:700; }
 .tc-bots-table { width:100%; border-collapse:collapse; font-size:13px; }
@@ -249,3 +249,21 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .tc-bots-name { color:var(--accent); font-weight:700; }
 .tc-bots-spec-list { margin:6px 0; padding-left:18px; color:var(--muted); }
 @media (prefers-reduced-motion: reduce) { .cp-overlay,.cp-dialog { transition:none !important; animation:none !important; } }
+
+/* --- Gemini polish round --- */
+.tag-model { color:#0a0a0a; background:#a78bfa; border-color:#a78bfa; font-weight:700; }
+.posture { align-items:baseline; }
+.posture-item { font-variant-numeric:tabular-nums; }
+.posture-label { color:var(--accent); letter-spacing:.08em; }
+.posture-age { color:var(--muted); white-space:nowrap; }
+.posture-link { color:var(--text); text-decoration:none; cursor:pointer; }
+.posture-link:hover { text-decoration:underline; }
+.panel:target, aside.panel:target { border-color:var(--accent); outline:1px solid var(--accent); outline-offset:-1px; }
+.news-overflow summary { cursor:pointer; padding:6px 0; }
+.news-overflow summary:hover { color:var(--accent); }
+.div-row .tag-model { vertical-align:baseline; }
+.div-inspect summary { cursor:pointer; }
+.div-inspect summary:hover { color:var(--accent); }
+.div-inputs { margin:4px 0 4px 18px; padding:0; }
+.vm-notice { border:1px solid var(--ok); color:var(--ok); padding:8px 10px; }
+.tag-stale { color:#0a0a0a; background:var(--warn); border-color:var(--warn); font-weight:700; }

@@ -50,6 +50,24 @@ const signed = (n: number, digits = 1) => `${n >= 0 ? '+' : ''}${n.toFixed(digit
 const deltaCls = (n: number | null) =>
   n === null || n === 0 ? 'delta-flat' : n > 0 ? 'delta-up' : 'delta-down';
 
+/**
+ * Age tag for a feed as_of, computed server-side at render. STALE means
+ * older than the feed's own cache TTL — the value may still be shown,
+ * but it is labeled, never passed off as fresh.
+ */
+function ageTag(asOfIso: string | null, ttlSeconds: number): string {
+  if (!asOfIso) return 'as_of —';
+  const ageMs = Date.now() - Date.parse(asOfIso);
+  const age =
+    ageMs < 60_000
+      ? `${Math.max(0, Math.round(ageMs / 1000))}s`
+      : ageMs < 3_600_000
+        ? `${Math.round(ageMs / 60_000)}m`
+        : `${(ageMs / 3_600_000).toFixed(1)}h`;
+  const stale = ageMs > ttlSeconds * 1000;
+  return `as_of ${fmtClock(asOfIso)} · ${stale ? 'STALE ' : ''}age ${age}`;
+}
+
 /** Tiny sparkline from a real fetched series only; renders nothing if <2 pts. */
 function Spark({ points, label }: { points: number[]; label: string }) {
   if (points.length < 2) return null;
@@ -104,29 +122,74 @@ export default async function Dashboard() {
   const portfolio = summarizePositions(positions);
 
   const feeds = [odds, news, quotes, yields, resilience];
-  const liveCount = feeds.filter((f) => f.status !== 'OFFLINE').length;
-  const headerStatus = liveCount === feeds.length ? 'LIVE' : liveCount > 0 ? 'DEGRADED' : 'OFFLINE';
+  const liveCount = feeds.filter(
+    (f) => f.status === 'LIVE' || f.status === 'CACHED',
+  ).length;
+  const anyData = feeds.some((f) => f.status !== 'OFFLINE');
+  const headerStatus =
+    liveCount === feeds.length ? 'LIVE' : anyData ? 'DEGRADED' : 'OFFLINE';
 
   const topMover = [...odds.data]
     .filter((m) => m.change24hPp !== null)
     .sort((a, b) => Math.abs(b.change24hPp!) - Math.abs(a.change24hPp!))[0];
-  const postureLines = [
-    `FEEDS ${liveCount}/${feeds.length} live`,
-    topMover ? `TOP MOVER ${topMover.question} — ${topMover.outcome} ${topMover.probabilityPct.toFixed(1)}% (${signed(topMover.change24hPp!)}pp 24h)` : 'TOP MOVER —',
-    news.data.items[0] ? `LEAD ${news.data.items[0].source}: ${news.data.items[0].title}` : 'LEAD —',
-    `HAZARD ${resilience.data.counts.quakes} quakes M4.5+ · ${resilience.data.counts.utahAlerts} UT alerts · ${resilience.data.counts.nationalSevere} US severe`,
-    `BOOK ${theses.length} theses · ${watchlist.length} watch · ${positions.length} positions · cost ${fmtPrice(portfolio.totalCostBasis)}`,
+  // One line per metric; MOVERS/HAZARDS/BOOK jump to their panel.
+  const postureItems: { label: string; text: string; href?: string; age?: string }[] = [
+    { label: 'FEEDS', text: `${liveCount}/${feeds.length} live` },
+    {
+      label: 'MOVERS',
+      text: topMover
+        ? `${topMover.question} — ${topMover.outcome} ${topMover.probabilityPct.toFixed(1)}% (${signed(topMover.change24hPp!)}pp 24h)`
+        : '—',
+      href: '#panel-odds',
+      age: ageTag(odds.asOf, 60),
+    },
+    {
+      label: 'LEAD',
+      text: news.data.items[0]
+        ? `${news.data.items[0].source}: ${news.data.items[0].title}`
+        : '—',
+      href: '#panel-news',
+      age: ageTag(news.asOf, 300),
+    },
+    {
+      label: 'HAZARDS',
+      text: `${resilience.data.counts.quakes} quakes M4.5+ · ${resilience.data.counts.utahAlerts} UT alerts · ${resilience.data.counts.nationalSevere} US severe`,
+      href: '#panel-rail',
+      age: ageTag(resilience.asOf, 300),
+    },
+    {
+      label: 'BOOK',
+      text: `${theses.length} theses · ${watchlist.length} watch · ${positions.length} positions · cost ${fmtPrice(portfolio.totalCostBasis)}`,
+      href: '#panel-book',
+    },
   ];
+  const postureLines = postureItems.map(
+    (i) => `${i.label} ${i.text}${i.age ? ` · ${i.age}` : ''}`,
+  );
 
   return (
     <TerminalChrome active="now" username={user.username} passkeyCount={credentials.length}
       status={headerStatus} postureLines={postureLines}>
       <div className="posture num" aria-label="Posture summary">
-        {postureLines.map((l) => <span key={l} className="posture-item">{l}</span>)}
+        {postureItems.map((item) => {
+          const inner = (
+            <>
+              <strong className="posture-label">{item.label}</strong> {item.text}
+              {item.age && <span className="posture-age"> · {item.age}</span>}
+            </>
+          );
+          return item.href ? (
+            <a key={item.label} className="posture-item posture-link" href={item.href} title={`Jump to ${item.label} panel`}>
+              {inner}
+            </a>
+          ) : (
+            <span key={item.label} className="posture-item">{inner}</span>
+          );
+        })}
       </div>
 
       <div className="grid">
-        <section className="panel area-odds">
+        <section className="panel area-odds" id="panel-odds">
           <h2>ODDS · POLYMARKET <ProvenanceBadge status={odds.status} source={odds.source} asOf={fmtAsOf(odds.asOf)} /></h2>
           {odds.data.length === 0 ? (
             <p className="meta">No odds source connected this cycle. Nothing here is a live probability.</p>
@@ -146,9 +209,9 @@ export default async function Dashboard() {
           <p className="meta">Geopolitics/politics/macro favored over sports/longshots (keyword + event-field filter, volume tiebreak).</p>
         </section>
 
-        <section className="panel area-news">
+        <section className="panel area-news" id="panel-news">
           <h2>NEWS <ProvenanceBadge status={news.status} source={news.source} asOf={fmtAsOf(news.asOf)} /></h2>
-          <div className="meta num">{news.data.items.length} shown · newest first · text-first, capped
+          <div className="meta num">{news.data.items.length} shown (hard cap 8) · newest first · text-only
             {news.data.failedSources.length > 0 && ` · failed: ${news.data.failedSources.join(', ')}`}</div>
           {news.data.items.length === 0 ? (
             <p className="meta">No headlines fetched this cycle.</p>
@@ -162,12 +225,30 @@ export default async function Dashboard() {
               ))}
             </ul>
           )}
-          <div className="meta num">+{news.data.overflow} more</div>
+          {news.data.overflow > 0 && (
+            <details className="news-overflow">
+              <summary className="meta num">
+                +{news.data.overflow} more in overflow
+                {news.data.overflowItems.length < news.data.overflow
+                  ? ` (showing next ${news.data.overflowItems.length})`
+                  : ''}
+              </summary>
+              <ul className="news-list">
+                {news.data.overflowItems.map((item) => (
+                  <li key={item.link} className="news-row">
+                    <span className="meta num">{fmtClock(item.publishedAt)} · {item.source}</span>{' '}
+                    <a href={item.link} target="_blank" rel="noreferrer">{item.title}</a>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+          <p className="meta">Text-only by design: external publisher images would leak your IP to third parties and break the zero-tracker rule, so no graphics are loaded even when feeds offer them.</p>
         </section>
 
         <ResilienceRail />
 
-        <section className="panel area-markets">
+        <section className="panel area-markets" id="panel-book">
           <h2>MARKETS <ProvenanceBadge status={quotes.status} source={quotes.source} asOf={fmtAsOf(quotes.asOf)} /></h2>
           {quotes.data.length === 0 ? (
             <p className="meta">No spot source connected this cycle.</p>
@@ -210,9 +291,21 @@ export default async function Dashboard() {
           ) : (
             <ul className="div-list">
               {divergences.data.items.map((d) => (
-                <li key={d.id}>
+                <li key={d.id} className="div-row">
+                  <span className="tag tag-model">MODEL</span>{' '}
                   <strong>{d.title}</strong> — {d.detail}
-                  <div className="meta">MODEL · {d.method} · inputs: {d.inputs.join('; ')}</div>
+                  <div className="meta num">
+                    {d.method} · window {d.window} · src {d.sourceIds.join(', ')}
+                  </div>
+                  <details className="div-inspect">
+                    <summary className="meta">inspect inputs</summary>
+                    <ul className="div-inputs meta num">
+                      {d.inputs.map((input) => (
+                        <li key={input}>{input}</li>
+                      ))}
+                    </ul>
+                    <p className="meta">Inference derived from the inputs above — not a live print.</p>
+                  </details>
                 </li>
               ))}
             </ul>

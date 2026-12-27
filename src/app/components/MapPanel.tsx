@@ -81,6 +81,27 @@ export default async function MapPanel() {
     const r = regionOf(item);
     byRegion.set(r, [...(byRegion.get(r) ?? []), item]);
   }
+  // Active regions first (count desc, then worst severity), quiet last.
+  // Exact counts + last_ok below do the talking — no decorative color.
+  const rankOf = (cell: ResilienceItem[]) =>
+    cell.reduce(
+      (max, i) =>
+        Math.max(
+          max,
+          i.magnitude ??
+            (i.severityLabel.startsWith('Extreme')
+              ? 9
+              : i.severityLabel.startsWith('Severe')
+                ? 7
+                : 4),
+        ),
+      0,
+    );
+  const sortedRegions = [...REGIONS].sort((a, b) => {
+    const ca = byRegion.get(a) ?? [];
+    const cb = byRegion.get(b) ?? [];
+    return cb.length - ca.length || rankOf(cb) - rankOf(ca);
+  });
   return (
     <section className="panel area-map mp-panel" aria-label="Map">
       <h2>
@@ -99,7 +120,7 @@ export default async function MapPanel() {
       ) : (
         <>
           <div className="mp-grid" role="list" aria-label="Events by region">
-            {REGIONS.map((region) => {
+            {sortedRegions.map((region) => {
               const cell = byRegion.get(region) ?? [];
               return (
                 <div
@@ -118,7 +139,8 @@ export default async function MapPanel() {
           </div>
           <div className="meta mp-counts num">
             shown {items.length} · UT alerts {counts.utahAlerts} · US
-            Severe+ {counts.nationalSevere} · quakes {counts.quakes}
+            Severe+ {counts.nationalSevere} · quakes {counts.quakes} ·
+            last_ok {fmt(feed.asOf)}
             {failedSources.length > 0
               ? ` · down: ${failedSources.join(', ')}`
               : ''}

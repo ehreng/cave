@@ -27,7 +27,7 @@ export default async function ResilienceRail() {
   const feed = await getResilience();
   const { items, failedSources, counts } = feed.data;
   return (
-    <aside className="panel area-rail rr-panel" aria-label="Resilience">
+    <aside className="panel area-rail rr-panel" id="panel-rail" aria-label="Resilience">
       <h2>
         RESILIENCE / SHTF{' '}
         <ProvenanceBadge

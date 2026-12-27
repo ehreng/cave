@@ -37,10 +37,17 @@ const FETCH_TIMEOUT_MS = 5000;
 /** as_of younger than this at render time counts as LIVE, else CACHED. */
 const LIVE_WINDOW_MS = 15_000;
 
-function statusFor(asOfIso: string): ProvenanceStatus {
-  return Date.now() - Date.parse(asOfIso) <= LIVE_WINDOW_MS
-    ? 'LIVE'
-    : 'CACHED';
+/**
+ * Provenance tier from as_of age vs the feed's own TTL:
+ * LIVE (fresh fetch) → CACHED (within TTL) → STALE (past TTL; value
+ * still shown with its as_of age, never silently as fresh or zero).
+ * Fetch failure is OFFLINE with an explicit panel message.
+ */
+function statusFor(asOfIso: string, ttlSeconds: number): ProvenanceStatus {
+  const ageMs = Date.now() - Date.parse(asOfIso);
+  if (ageMs <= LIVE_WINDOW_MS) return 'LIVE';
+  if (ageMs <= ttlSeconds * 1000) return 'CACHED';
+  return 'STALE';
 }
 
 async function fetchText(
@@ -273,7 +280,7 @@ export async function getOdds(): Promise<FeedResult<OddsMarket[]>> {
   try {
     const { asOf, markets } = await cachedOdds();
     return {
-      status: statusFor(asOf),
+      status: statusFor(asOf, ODDS_TTL_S),
       source: 'Polymarket Gamma',
       asOf,
       data: markets,
@@ -293,8 +300,11 @@ export interface NewsItem {
 }
 
 export interface NewsData {
+  /** Primary wire, hard-capped (NEWS_SHOWN) so NOW never scrolls forever. */
   items: NewsItem[];
-  /** Items beyond the shown cap. */
+  /** Next items behind the overflow drawer (capped, text-only). */
+  overflowItems: NewsItem[];
+  /** Total items beyond the primary cap (drawer shows a subset). */
   overflow: number;
   /** Feeds that failed this cycle (panel still shows the rest). */
   failedSources: string[];
@@ -306,7 +316,8 @@ const NEWS_FEEDS: { source: string; url: string }[] = [
   { source: 'Al Jazeera', url: 'https://www.aljazeera.com/xml/rss/all.xml' },
 ];
 const NEWS_TTL_S = 300;
-const NEWS_SHOWN = 12;
+const NEWS_SHOWN = 8;
+const NEWS_OVERFLOW_SHOWN = 24;
 
 function decodeXml(text: string): string {
   return text
@@ -385,6 +396,7 @@ async function fetchNews(): Promise<{ asOf: string; news: NewsData }> {
     asOf: new Date().toISOString(),
     news: {
       items: deduped.slice(0, NEWS_SHOWN),
+      overflowItems: deduped.slice(NEWS_SHOWN, NEWS_SHOWN + NEWS_OVERFLOW_SHOWN),
       overflow: Math.max(0, deduped.length - NEWS_SHOWN),
       failedSources,
     },
@@ -399,7 +411,7 @@ export async function getNews(): Promise<FeedResult<NewsData>> {
   try {
     const { asOf, news } = await cachedNews();
     return {
-      status: statusFor(asOf),
+      status: statusFor(asOf, NEWS_TTL_S),
       source: 'BBC · NPR · Al Jazeera RSS',
       asOf,
       data: news,
@@ -407,6 +419,7 @@ export async function getNews(): Promise<FeedResult<NewsData>> {
   } catch {
     return offline('BBC · NPR · Al Jazeera RSS', {
       items: [],
+      overflowItems: [],
       overflow: 0,
       failedSources: NEWS_FEEDS.map((f) => f.source),
     });
@@ -520,7 +533,7 @@ export async function getMarkets(): Promise<FeedResult<SpotQuote[]>> {
   try {
     const { asOf, quotes } = await cachedMarkets();
     return {
-      status: statusFor(asOf),
+      status: statusFor(asOf, MARKETS_TTL_S),
       source: 'Coinbase spot',
       asOf,
       data: quotes,
@@ -627,7 +640,7 @@ export async function getYields(): Promise<FeedResult<YieldCurve | null>> {
   try {
     const { asOf, curve } = await cachedYields();
     return {
-      status: statusFor(asOf),
+      status: statusFor(asOf, YIELDS_TTL_S),
       source: `US Treasury par curve · obs ${curve.obsDate}`,
       asOf,
       data: curve,
@@ -733,7 +746,7 @@ export async function getFred(): Promise<FeedResult<FredData>> {
   try {
     const { asOf, quotes, failed } = await cachedFred();
     return {
-      status: statusFor(asOf),
+      status: statusFor(asOf, FRED_TTL_S),
       source: 'FRED (St. Louis Fed) daily',
       asOf,
       data: { quotes, failedSources: failed },
@@ -1007,7 +1020,7 @@ export async function getResilience(): Promise<FeedResult<ResilienceData>> {
   try {
     const { asOf, data } = await cachedResilience();
     return {
-      status: statusFor(asOf),
+      status: statusFor(asOf, RESILIENCE_TTL_S),
       source: RESILIENCE_SOURCE,
       asOf,
       data: { ...data, items: data.items.slice(0, RESILIENCE_SHOWN) },
@@ -1025,7 +1038,7 @@ export async function getResilience(): Promise<FeedResult<ResilienceData>> {
 export async function getMapEvents(): Promise<FeedResult<ResilienceData>> {
   try {
     const { asOf, data } = await cachedResilience();
-    return { status: statusFor(asOf), source: RESILIENCE_SOURCE, asOf, data };
+    return { status: statusFor(asOf, RESILIENCE_TTL_S), source: RESILIENCE_SOURCE, asOf, data };
   } catch {
     return offline(RESILIENCE_SOURCE, {
       items: [],
@@ -1048,8 +1061,12 @@ export interface Divergence {
   id: string;
   title: string;
   detail: string;
-  /** How this was derived, in one line. */
+  /** How this was derived, in one line (formula). */
   method: string;
+  /** Observation window the inputs cover (e.g. "24h", "daily obs"). */
+  window: string;
+  /** Stable source identifiers for the inputs (never a live print). */
+  sourceIds: string[];
   /** The exact fetched values used, with source/obs dates. */
   inputs: string[];
 }
@@ -1109,7 +1126,9 @@ export function computeDivergences(
         curve.spread2s10sChangeBp !== null
           ? `${curve.spread2s10sChangeBp >= 0 ? '+' : ''}${curve.spread2s10sChangeBp}bp vs ${curve.priorDate}`
           : 'no prior row this month for day change',
-      method: 'computed 10Y − 2Y from Treasury par curve; shape: <0 inverted, 0–50 flat, >50 normal',
+      method: '10Y − 2Y; shape: <0 inverted, 0–50 flat, >50 normal',
+      window: 'daily obs',
+      sourceIds: ['treasury:par-curve'],
       inputs: [
         `2Y ${y2?.ratePct.toFixed(2)}% · 10Y ${y10?.ratePct.toFixed(2)}% · obs ${curve.obsDate} (US Treasury)`,
       ],
@@ -1125,7 +1144,9 @@ export function computeDivergences(
       id: 'brent-wti',
       title: `Brent−WTI $${(brent.value - wti.value).toFixed(2)}`,
       detail: `Brent $${brent.value.toFixed(2)} · WTI $${wti.value.toFixed(2)}`,
-      method: 'computed difference of FRED daily closes',
+      method: 'BRENT − WTI daily closes',
+      window: 'daily obs',
+      sourceIds: ['fred:DCOILBRENTEU', 'fred:DCOILWTICO'],
       inputs: [
         `Brent obs ${brent.obsDate} · WTI obs ${wti.obsDate} (FRED)`,
       ],
@@ -1146,7 +1167,9 @@ export function computeDivergences(
         ? 'VIX and 10Y moved opposite directions'
         : 'VIX and 10Y moved same direction',
       detail: `VIX ${vix.value.toFixed(2)} (${vix.change >= 0 ? '+' : ''}${vix.change.toFixed(2)}) · 10Y ${y10.changeBp >= 0 ? '+' : ''}${y10.changeBp}bp`,
-      method: 'sign comparison of latest day changes; obs dates may differ, shown in inputs',
+      method: 'sign(ΔVIX) vs sign(Δ10Y); obs dates may differ, shown in inputs',
+      window: 'latest day change',
+      sourceIds: ['fred:VIXCLS', 'treasury:par-curve'],
       inputs: [
         `VIX obs ${vix.obsDate} (FRED) · 10Y obs ${curve?.obsDate} (Treasury)`,
       ],
@@ -1163,7 +1186,9 @@ export function computeDivergences(
       id: 'btc-eth-24h',
       title: `BTC−ETH 24h ${diff >= 0 ? '+' : ''}${diff.toFixed(2)}pp`,
       detail: `BTC ${btc.change24hPct >= 0 ? '+' : ''}${btc.change24hPct.toFixed(2)}% · ETH ${eth.change24hPct >= 0 ? '+' : ''}${eth.change24hPct.toFixed(2)}%`,
-      method: 'computed from Coinbase Exchange 24h open/last per pair',
+      method: 'BTC 24h % − ETH 24h % (open→last per pair)',
+      window: '24h',
+      sourceIds: ['coinbase:BTC-USD', 'coinbase:ETH-USD'],
       inputs: [`BTC $${btc.priceUsd.toLocaleString('en-US')} · ETH $${eth.priceUsd.toLocaleString('en-US')} (Coinbase)`],
     });
   } else {
@@ -1180,7 +1205,9 @@ export function computeDivergences(
       id: 'odds-mover',
       title: `Odds mover ${mover.change24hPp !== null && mover.change24hPp >= 0 ? '+' : ''}${mover.change24hPp?.toFixed(1)}pp/24h`,
       detail: `${mover.question} — ${mover.outcome} ${mover.probabilityPct.toFixed(1)}%`,
-      method: 'largest |oneDayPriceChange| among shown markets (≥2pp to surface)',
+      method: 'max |oneDayPriceChange| among shown markets (≥2pp to surface)',
+      window: '24h',
+      sourceIds: ['polymarket:gamma'],
       inputs: [`vol24h $${Math.round(mover.volume24hUsd).toLocaleString('en-US')} (Polymarket Gamma)`],
     });
   } else if (odds.length === 0) {
@@ -1204,7 +1231,9 @@ export function computeDivergences(
           id: `overlap-${topic}`,
           title: `"${topic}" moving in odds, absent from headlines`,
           detail: `${oddsHit.question} — ${oddsHit.change24hPp?.toFixed(1)}pp/24h, 0/${news.length} headlines mention it`,
-          method: 'keyword match over shown odds questions vs shown news titles',
+          method: 'keyword count: shown odds questions vs shown news titles',
+          window: 'current shown sets',
+          sourceIds: ['polymarket:gamma', 'rss:bbc/npr/aljazeera'],
           inputs: ['Polymarket Gamma shown set · BBC/NPR/Al Jazeera shown set'],
         });
       } else if (!oddsHit && newsCount >= 3) {
@@ -1212,7 +1241,9 @@ export function computeDivergences(
           id: `overlap-${topic}`,
           title: `"${topic}" in ${newsCount} headlines, no shown odds market`,
           detail: 'coverage without a corresponding shown probability',
-          method: 'keyword match over shown news titles vs shown odds questions',
+          method: 'keyword count: shown news titles vs shown odds questions',
+          window: 'current shown sets',
+          sourceIds: ['rss:bbc/npr/aljazeera', 'polymarket:gamma'],
           inputs: ['BBC/NPR/Al Jazeera shown set · Polymarket Gamma shown set'],
         });
       }
@@ -1236,7 +1267,9 @@ export function computeDivergences(
         id: 'hazard-vs-vix',
         title: 'Major hazard active while VIX < 20',
         detail: `${big.severityLabel} — ${big.title} · VIX ${vix.value.toFixed(2)}`,
-        method: 'presence check: M≥6 quake or Extreme alert in shown set vs latest VIX close',
+        method: 'presence: M≥6 quake or Extreme alert in shown set AND VIX < 20',
+      window: 'current feeds vs latest daily close',
+      sourceIds: ['usgs/nws:resilience', 'fred:VIXCLS'],
         inputs: [`${big.source} · ${big.time} · VIX obs ${vix.obsDate} (FRED)`],
       });
     }

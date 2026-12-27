@@ -189,7 +189,10 @@ Read this before deploying anywhere reachable:
 6. **Bots/Grok not connected; alerts not implemented.** BOTS is an honest
    registry (all OFFLINE, with what each needs). Thesis/watchlist/position
    writes and export ship behind server-side auth, validation, rate
-   limiting, persistence, and audit logging. Live portfolio valuation is
+   limiting, persistence, and audit logging (actor, coarse device hint,
+   per-action request id; idempotency keys + dedupe window on creates;
+   export is a field allowlist with no auth/session material). Private
+   routes serve `Cache-Control: no-store`. Live portfolio valuation is
    unavailable (no verified price source for arbitrary symbols) — cost
    basis only, never invented prices.
 
@@ -202,7 +205,8 @@ OFFLINE, never stale-as-live.
 - **Odds:** Polymarket Gamma API (`gamma-api.polymarket.com`), geopolitics/
   politics/macro favored over sports/longshots, 24h/7d pp deltas, 60s cache.
 - **News:** BBC World, NPR, and Al Jazeera RSS, merged newest-first,
-  capped with overflow count, 300s cache.
+  hard cap 8 rows + overflow drawer, text-only (external publisher
+  images would leak reader IP / break zero-tracker rule), 300s cache.
 - **Markets:** Coinbase Exchange spot/stats/candles (BTC/ETH/PAXG gold
   proxy, labeled as proxy — not spot XAU), 24h change + real hourly
   sparklines, 60s cache.
@@ -213,7 +217,8 @@ OFFLINE, never stale-as-live.
 - **Resilience/map:** USGS earthquake GeoJSON + NWS active alerts
   (`api.weather.gov`), 300s cache.
 - **Divergences:** MODEL-labeled derivations from the fetched inputs above
-  (method + inputs shown per row; no fabricated scores).
+  (distinct MODEL pill, formula/window/source-ids + inspectable inputs
+  per row; inference, never a live print; no fabricated scores).
 - Rejected after live checks 2026-12-27: Stooq (404), ReliefWeb (403),
   GDELT (stale/noisy), CBOE VIX (Cloudflare), EIA (needs key).
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition, type FormEvent } from 'react';
+import { useRef, useState, useTransition, type FormEvent } from 'react';
 import {
   addPosition,
   addWatchlist,
@@ -165,19 +165,37 @@ export function VentureManager({
   portfolio,
 }: VentureManagerProps) {
   const [pending, startTransition] = useTransition();
+  // Messages are in-memory only: they clear on reload, on dismiss, and
+  // when the next action starts. Nothing is persisted client-side.
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  // One idempotency key per create form; rotated after a successful
+  // save so a deliberate second identical entry still works, while a
+  // double-submit/retry of the same attempt cannot write twice.
+  const thesisKeyRef = useRef<string | null>(null);
+  const positionKeyRef = useRef<string | null>(null);
+  const watchKeyRef = useRef<string | null>(null);
+  const keyFor = (ref: { current: string | null }) =>
+    (ref.current ??= crypto.randomUUID());
   const [editingThesisId, setEditingThesisId] = useState<string | null>(null);
   const [editingPositionId, setEditingPositionId] = useState<string | null>(null);
   const editingPosition = positions.find((p) => p.id === editingPositionId) ?? null;
   const visibleAudit = audit.slice(0, 25);
 
-  function run(action: () => Promise<ActionResult>, onOk?: () => void) {
+  function run(
+    action: () => Promise<ActionResult>,
+    onOk?: () => void,
+    okMessage = 'Saved.',
+  ) {
+    if (pending) return; // double-submit guard (buttons also disable)
     setError('');
+    setNotice('');
     startTransition(async () => {
       const result = await action();
       if ('error' in result) {
         setError(result.error);
       } else {
+        setNotice(okMessage);
         onOk?.();
       }
     });
@@ -196,7 +214,14 @@ export function VentureManager({
     if (id) {
       run(() => updateThesis(id, input), () => setEditingThesisId(null));
     } else {
-      run(() => createThesis(input), () => formEl.reset());
+      run(
+        () => createThesis(input, keyFor(thesisKeyRef)),
+        () => {
+          thesisKeyRef.current = null;
+          formEl.reset();
+        },
+        'Thesis saved.',
+      );
     }
   }
 
@@ -209,7 +234,14 @@ export function VentureManager({
       label: text(form, 'label'),
       note: text(form, 'note'),
     };
-    run(() => addWatchlist(input), () => formEl.reset());
+    run(
+      () => addWatchlist(input, keyFor(watchKeyRef)),
+      () => {
+        watchKeyRef.current = null;
+        formEl.reset();
+      },
+      'Watchlist updated.',
+    );
   }
 
   function submitPosition(event: FormEvent<HTMLFormElement>, id?: string) {
@@ -225,7 +257,14 @@ export function VentureManager({
     if (id) {
       run(() => updatePosition(id, input), () => setEditingPositionId(null));
     } else {
-      run(() => addPosition(input), () => formEl.reset());
+      run(
+        () => addPosition(input, keyFor(positionKeyRef)),
+        () => {
+          positionKeyRef.current = null;
+          formEl.reset();
+        },
+        'Position saved.',
+      );
     }
   }
 
@@ -239,7 +278,18 @@ export function VentureManager({
       </div>
       {error && (
         <div className="vm-error" role="alert">
-          {error}
+          {error}{' '}
+          <button type="button" className="vm-btn" onClick={() => setError('')}>
+            Dismiss
+          </button>
+        </div>
+      )}
+      {notice && (
+        <div className="vm-notice" role="status">
+          {notice}{' '}
+          <button type="button" className="vm-btn" onClick={() => setNotice('')}>
+            Dismiss
+          </button>
         </div>
       )}
 
@@ -492,6 +542,15 @@ export function VentureManager({
                     {entry.entity}
                     {entry.detail ? ` · ${entry.detail}` : ''}
                   </div>
+                  {(entry.actor || entry.deviceHint || entry.requestId) && (
+                    <div className="meta num">
+                      {entry.actor ? `actor ${entry.actor}` : ''}
+                      {entry.deviceHint ? ` · ${entry.deviceHint}` : ''}
+                      {entry.requestId
+                        ? ` · req ${entry.requestId.slice(0, 8)}`
+                        : ''}
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>

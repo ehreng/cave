@@ -99,7 +99,11 @@ export default async function BotsPage() {
         </table>
       </section>
 
-      <section className="panel tc-bots-spec" aria-label="Grok lane spec">
+      <section
+        className="panel tc-bots-spec"
+        id="grok-lane-spec"
+        aria-label="Grok lane spec"
+      >
         <h2>
           GROK LANE — SPEC <ProvenanceBadge status="OFFLINE" />
         </h2>
@@ -137,7 +141,16 @@ export default async function BotsPage() {
           </li>
         </ul>
         <p className="meta">
-          Until then: 0 bots connected, 0 model calls made, $0 spent.
+          Until then: 0 bots connected, 0 model calls made, $0 spent.{' '}
+          <a href="#grok-lane-spec">Grok lane spec (this section)</a> ·{' '}
+          <a
+            href="https://github.com/ehreng/cave/blob/main/docs/collaboration.md"
+            target="_blank"
+            rel="noreferrer"
+          >
+            collaboration brief
+          </a>{' '}
+          — read-only status, no placeholder telemetry.
         </p>
       </section>
     </TerminalChrome>
