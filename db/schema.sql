@@ -32,3 +32,73 @@ CREATE TABLE IF NOT EXISTS cave_credentials (
 
 CREATE INDEX IF NOT EXISTS cave_credentials_user_id_idx
   ON cave_credentials (user_id);
+
+-- Venture write layer (thesis / watchlist / positions / audit). Every row
+-- is owned by one user; all queries scope by user_id. Idempotent only:
+-- CREATE TABLE/INDEX IF NOT EXISTS, no destructive DDL.
+
+CREATE TABLE IF NOT EXISTS cave_thesis (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL DEFAULT '',
+  conviction INT NOT NULL DEFAULT 3,
+  horizon TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT cave_thesis_user_fk
+    FOREIGN KEY (user_id) REFERENCES cave_users (id) ON DELETE CASCADE,
+  CONSTRAINT cave_thesis_conviction_range
+    CHECK (conviction >= 1 AND conviction <= 5)
+);
+
+CREATE INDEX IF NOT EXISTS cave_thesis_user_id_idx
+  ON cave_thesis (user_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS cave_watchlist (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  symbol TEXT NOT NULL,
+  label TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT cave_watchlist_user_fk
+    FOREIGN KEY (user_id) REFERENCES cave_users (id) ON DELETE CASCADE,
+  CONSTRAINT cave_watchlist_user_symbol_unique UNIQUE (user_id, symbol)
+);
+
+CREATE INDEX IF NOT EXISTS cave_watchlist_user_id_idx
+  ON cave_watchlist (user_id, symbol);
+
+CREATE TABLE IF NOT EXISTS cave_positions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  symbol TEXT NOT NULL,
+  quantity NUMERIC NOT NULL DEFAULT 0,
+  -- cost_basis is per-unit cost as entered by the user (not a live price)
+  cost_basis NUMERIC NOT NULL DEFAULT 0,
+  note TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT cave_positions_user_fk
+    FOREIGN KEY (user_id) REFERENCES cave_users (id) ON DELETE CASCADE,
+  CONSTRAINT cave_positions_nonnegative
+    CHECK (quantity >= 0 AND cost_basis >= 0)
+);
+
+CREATE INDEX IF NOT EXISTS cave_positions_user_id_idx
+  ON cave_positions (user_id, symbol);
+
+CREATE TABLE IF NOT EXISTS cave_audit (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  action TEXT NOT NULL,
+  entity TEXT NOT NULL,
+  detail TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT cave_audit_user_fk
+    FOREIGN KEY (user_id) REFERENCES cave_users (id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS cave_audit_user_id_idx
+  ON cave_audit (user_id, created_at DESC);

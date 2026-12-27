@@ -1,0 +1,145 @@
+import { redirect } from 'next/navigation';
+import TerminalChrome, {
+  headerStatusFromFeeds,
+} from '@/app/components/TerminalChrome';
+import ProvenanceBadge from '@/app/components/ProvenanceBadge';
+import { getSession } from '@/lib/auth';
+import { getCredentialsForUser, getUserById } from '@/lib/store';
+
+export const dynamic = 'force-dynamic';
+
+/**
+ * BOTS tab — honest registry of planned automation. Nothing here is
+ * connected: every bot is OFFLINE, there is no activity feed, and no
+ * run counts, timestamps, or outputs are shown because none exist
+ * (AGENTS.md rule 1: no fake data). A bot flips from OFFLINE only when
+ * it has a server-only API key, a budget cap, MODEL labeling on its
+ * output, and audit logging — see the Grok lane spec below.
+ */
+
+const BOTS: { name: string; job: string; needs: string }[] = [
+  {
+    name: 'Grok analyst',
+    job: 'On-demand analysis over terminal data (the ASK lane)',
+    needs: 'Server-only xAI API key · budget cap · MODEL label · audit log',
+  },
+  {
+    name: 'News triage',
+    job: 'Rank/cluster RSS headlines against watchlist + thesis',
+    needs: 'Model key (server-only) · budget cap · MODEL label · audit log',
+  },
+  {
+    name: 'Odds watcher',
+    job: 'Alert when tracked Polymarket probabilities move past a threshold',
+    needs: 'Threshold rules · alert channel · audit log (no model key)',
+  },
+  {
+    name: 'Resilience monitor',
+    job: 'Watch resilience/SHTF sources for the NOW rail',
+    needs: 'Verified sources first · MODEL label · audit log',
+  },
+];
+
+export default async function BotsPage() {
+  const session = await getSession();
+  if (!session) redirect('/');
+  const user = await getUserById(session.userId);
+  if (!user) redirect('/');
+
+  const [credentials, status] = await Promise.all([
+    getCredentialsForUser(user.id),
+    headerStatusFromFeeds(),
+  ]);
+
+  return (
+    <TerminalChrome
+      active="bots"
+      username={user.username}
+      passkeyCount={credentials.length}
+      status={status}
+      postureLines={[
+        `signed in as ${user.username} · ${credentials.length} passkey${credentials.length === 1 ? '' : 's'}`,
+        `feeds ${status} (odds · news · markets)`,
+        `bots: 0 of ${BOTS.length} connected — all OFFLINE`,
+        'Grok lane not connected — no API key configured',
+      ]}
+    >
+      <section className="panel tc-bots" aria-label="Bot registry">
+        <h2>
+          BOTS <ProvenanceBadge status="OFFLINE" />
+        </h2>
+        <p className="meta">
+          Planned automation only. No bot is connected, nothing is running,
+          and there is no activity to show. Cave is a data-rich decision
+          environment first — bots earn their place by labeling output
+          MODEL, staying inside a budget cap, and writing to the audit log.
+        </p>
+        <table className="tc-bots-table">
+          <thead>
+            <tr>
+              <th scope="col">BOT</th>
+              <th scope="col">STATUS</th>
+              <th scope="col">JOB</th>
+              <th scope="col">NEEDS BEFORE IT RUNS</th>
+            </tr>
+          </thead>
+          <tbody>
+            {BOTS.map((bot) => (
+              <tr key={bot.name}>
+                <td className="tc-bots-name">{bot.name}</td>
+                <td>
+                  <span className="tag">OFFLINE</span>{' '}
+                  <span className="meta">not connected</span>
+                </td>
+                <td>{bot.job}</td>
+                <td className="meta">{bot.needs}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+
+      <section className="panel tc-bots-spec" aria-label="Grok lane spec">
+        <h2>
+          GROK LANE — SPEC <ProvenanceBadge status="OFFLINE" />
+        </h2>
+        <p className="meta">
+          The ASK command in the palette (⌘K) is intentionally disabled:
+          &ldquo;Grok lane not connected — no API key configured. Nothing
+          was sent.&rdquo; It stays that way until all of the following
+          land together:
+        </p>
+        <ul className="tc-bots-spec-list">
+          <li>
+            <strong>Server-only key.</strong> xAI API key in a server env
+            var only — never <code>NEXT_PUBLIC_*</code>, never in the client
+            bundle, never committed (AGENTS.md rule 2).
+          </li>
+          <li>
+            <strong>Budget cap.</strong> Hard per-day spend/token ceiling
+            enforced server-side before any call; hitting it returns an
+            honest error, not a silent retry loop.
+          </li>
+          <li>
+            <strong>MODEL labeling.</strong> Every model output renders with
+            a MODEL provenance badge plus model name and timestamp — never
+            presented as a live print or verified fact (rule 1).
+          </li>
+          <li>
+            <strong>Audit.</strong> Each ASK writes an audit entry (who,
+            when, prompt hash/length, model, cost) behind server-side auth,
+            validation, and rate limiting (rule 3).
+          </li>
+          <li>
+            <strong>No chat surface.</strong> ASK stays a single command in
+            the palette — navigation, quick capture, and filters — not a
+            conversation thread.
+          </li>
+        </ul>
+        <p className="meta">
+          Until then: 0 bots connected, 0 model calls made, $0 spent.
+        </p>
+      </section>
+    </TerminalChrome>
+  );
+}

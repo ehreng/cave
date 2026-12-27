@@ -14,7 +14,12 @@ import { Pool, type PoolClient, type QueryResultRow } from 'pg';
  *   or multi-instance hosting (races, ephemeral filesystem).
  *
  * Both backends preserve the same semantics and error messages:
- * 'username-taken', 'credential-exists', 'user-not-found'.
+ * 'username-taken', 'credential-exists', 'user-not-found',
+ * 'watchlist-duplicate'.
+ *
+ * Venture write layer (thesis / watchlist / positions / audit) lives here
+ * too. Every venture query is scoped by userId — a row belonging to
+ * another user is indistinguishable from a missing row.
  */
 
 export interface CaveUser {
@@ -36,6 +41,86 @@ export interface CaveCredential {
   backedUp: boolean;
   createdAt: string;
   lastUsedAt: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// Venture write-layer types (all plain serializable; safe as client props)
+// ---------------------------------------------------------------------------
+
+export interface CaveThesis {
+  id: string;
+  userId: string;
+  title: string;
+  body: string;
+  /** 1 (low) .. 5 (high) */
+  conviction: number;
+  horizon: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ThesisInput {
+  title: string;
+  body: string;
+  conviction: number;
+  horizon: string;
+}
+
+export interface CaveWatchlistEntry {
+  id: string;
+  userId: string;
+  symbol: string;
+  label: string;
+  note: string;
+  createdAt: string;
+}
+
+export interface WatchlistInput {
+  symbol: string;
+  label: string;
+  note: string;
+}
+
+export interface CavePosition {
+  id: string;
+  userId: string;
+  symbol: string;
+  quantity: number;
+  /** Per-unit cost as entered by the user. Never a live price. */
+  costBasis: number;
+  note: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PositionInput {
+  symbol: string;
+  quantity: number;
+  costBasis: number;
+  note: string;
+}
+
+export interface CaveAuditEntry {
+  id: string;
+  userId: string;
+  action: string;
+  entity: string;
+  detail: string;
+  createdAt: string;
+}
+
+export interface PortfolioSummary {
+  positionCount: number;
+  /** Sum of quantity * costBasis over all positions (cost, not value). */
+  totalCostBasis: number;
+}
+
+/** Cost-basis summary only — no live valuation exists in this layer. */
+export function summarizePositions(positions: CavePosition[]): PortfolioSummary {
+  return {
+    positionCount: positions.length,
+    totalCostBasis: positions.reduce((sum, p) => sum + p.quantity * p.costBasis, 0),
+  };
 }
 
 export function normalizeUsername(input: unknown): string | null {
@@ -82,6 +167,71 @@ CREATE TABLE IF NOT EXISTS cave_credentials (
 
 CREATE INDEX IF NOT EXISTS cave_credentials_user_id_idx
   ON cave_credentials (user_id);
+
+CREATE TABLE IF NOT EXISTS cave_thesis (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL DEFAULT '',
+  conviction INT NOT NULL DEFAULT 3,
+  horizon TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT cave_thesis_user_fk
+    FOREIGN KEY (user_id) REFERENCES cave_users (id) ON DELETE CASCADE,
+  CONSTRAINT cave_thesis_conviction_range
+    CHECK (conviction >= 1 AND conviction <= 5)
+);
+
+CREATE INDEX IF NOT EXISTS cave_thesis_user_id_idx
+  ON cave_thesis (user_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS cave_watchlist (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  symbol TEXT NOT NULL,
+  label TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT cave_watchlist_user_fk
+    FOREIGN KEY (user_id) REFERENCES cave_users (id) ON DELETE CASCADE,
+  CONSTRAINT cave_watchlist_user_symbol_unique UNIQUE (user_id, symbol)
+);
+
+CREATE INDEX IF NOT EXISTS cave_watchlist_user_id_idx
+  ON cave_watchlist (user_id, symbol);
+
+CREATE TABLE IF NOT EXISTS cave_positions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  symbol TEXT NOT NULL,
+  quantity NUMERIC NOT NULL DEFAULT 0,
+  cost_basis NUMERIC NOT NULL DEFAULT 0,
+  note TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT cave_positions_user_fk
+    FOREIGN KEY (user_id) REFERENCES cave_users (id) ON DELETE CASCADE,
+  CONSTRAINT cave_positions_nonnegative
+    CHECK (quantity >= 0 AND cost_basis >= 0)
+);
+
+CREATE INDEX IF NOT EXISTS cave_positions_user_id_idx
+  ON cave_positions (user_id, symbol);
+
+CREATE TABLE IF NOT EXISTS cave_audit (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  action TEXT NOT NULL,
+  entity TEXT NOT NULL,
+  detail TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT cave_audit_user_fk
+    FOREIGN KEY (user_id) REFERENCES cave_users (id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS cave_audit_user_id_idx
+  ON cave_audit (user_id, created_at DESC);
 `;
 
 interface UserRow {
@@ -127,6 +277,94 @@ function mapCredential(row: CredentialRow): CaveCredential {
     backedUp: row.backed_up,
     createdAt: toIso(row.created_at),
     lastUsedAt: row.last_used_at ? toIso(row.last_used_at) : null,
+  };
+}
+
+interface ThesisRow {
+  id: string;
+  user_id: string;
+  title: string;
+  body: string;
+  conviction: number;
+  horizon: string;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+interface WatchlistRow {
+  id: string;
+  user_id: string;
+  symbol: string;
+  label: string;
+  note: string;
+  created_at: Date | string;
+}
+
+interface PositionRow {
+  id: string;
+  user_id: string;
+  symbol: string;
+  quantity: string | number;
+  cost_basis: string | number;
+  note: string;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+interface AuditRow {
+  id: string;
+  user_id: string;
+  action: string;
+  entity: string;
+  detail: string;
+  created_at: Date | string;
+}
+
+function mapThesis(row: ThesisRow): CaveThesis {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    title: row.title,
+    body: row.body,
+    conviction: Number(row.conviction),
+    horizon: row.horizon,
+    createdAt: toIso(row.created_at),
+    updatedAt: toIso(row.updated_at),
+  };
+}
+
+function mapWatchlistEntry(row: WatchlistRow): CaveWatchlistEntry {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    symbol: row.symbol,
+    label: row.label,
+    note: row.note,
+    createdAt: toIso(row.created_at),
+  };
+}
+
+function mapPosition(row: PositionRow): CavePosition {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    symbol: row.symbol,
+    quantity: Number(row.quantity),
+    costBasis: Number(row.cost_basis),
+    note: row.note,
+    createdAt: toIso(row.created_at),
+    updatedAt: toIso(row.updated_at),
+  };
+}
+
+function mapAuditEntry(row: AuditRow): CaveAuditEntry {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    action: row.action,
+    entity: row.entity,
+    detail: row.detail,
+    createdAt: toIso(row.created_at),
   };
 }
 
@@ -201,8 +439,12 @@ async function pgQuery<T extends QueryResultRow>(
   params: unknown[] = [],
 ): Promise<T[]> {
   await ensureSchema();
-  const result = await getPool().query(text, params as never[]);
-  return result.rows as T[];
+  try {
+    const result = await getPool().query(text, params as never[]);
+    return result.rows as T[];
+  } catch (err) {
+    throw mapPgConflict(err) ?? err;
+  }
 }
 
 interface PgError {
@@ -215,10 +457,13 @@ function mapPgConflict(err: unknown): Error | null {
   if (pgErr.code === '23505') {
     // unique_violation
     if (pgErr.constraint === 'cave_credentials_pkey') return new Error('credential-exists');
+    if (pgErr.constraint === 'cave_watchlist_user_symbol_unique') {
+      return new Error('watchlist-duplicate');
+    }
     return new Error('username-taken');
   }
   if (pgErr.code === '23503') {
-    // foreign_key_violation: credential references a missing user
+    // foreign_key_violation: row references a missing user
     return new Error('user-not-found');
   }
   return null;
@@ -340,6 +585,153 @@ const pgStore = {
       [credentialId, newCounter, deviceType, backedUp, new Date().toISOString()],
     );
   },
+
+  // --- Venture write layer (every query scoped by user_id) ---
+
+  async listTheses(userId: string): Promise<CaveThesis[]> {
+    const rows = await pgQuery<ThesisRow>(
+      `SELECT id, user_id, title, body, conviction, horizon, created_at, updated_at
+         FROM cave_thesis WHERE user_id = $1 ORDER BY updated_at DESC, created_at DESC`,
+      [userId],
+    );
+    return rows.map(mapThesis);
+  },
+
+  async createThesis(userId: string, input: ThesisInput): Promise<CaveThesis> {
+    const now = new Date().toISOString();
+    const rows = await pgQuery<ThesisRow>(
+      `INSERT INTO cave_thesis
+         (id, user_id, title, body, conviction, horizon, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
+       RETURNING id, user_id, title, body, conviction, horizon, created_at, updated_at`,
+      [randomUUID(), userId, input.title, input.body, input.conviction, input.horizon, now],
+    );
+    return mapThesis(rows[0]);
+  },
+
+  async updateThesis(
+    userId: string,
+    id: string,
+    input: ThesisInput,
+  ): Promise<CaveThesis | null> {
+    const rows = await pgQuery<ThesisRow>(
+      `UPDATE cave_thesis
+          SET title = $3, body = $4, conviction = $5, horizon = $6, updated_at = $7
+        WHERE id = $1 AND user_id = $2
+       RETURNING id, user_id, title, body, conviction, horizon, created_at, updated_at`,
+      [id, userId, input.title, input.body, input.conviction, input.horizon, new Date().toISOString()],
+    );
+    return rows[0] ? mapThesis(rows[0]) : null;
+  },
+
+  async deleteThesis(userId: string, id: string): Promise<boolean> {
+    const rows = await pgQuery<{ id: string }>(
+      'DELETE FROM cave_thesis WHERE id = $1 AND user_id = $2 RETURNING id',
+      [id, userId],
+    );
+    return rows.length > 0;
+  },
+
+  async listWatchlist(userId: string): Promise<CaveWatchlistEntry[]> {
+    const rows = await pgQuery<WatchlistRow>(
+      `SELECT id, user_id, symbol, label, note, created_at
+         FROM cave_watchlist WHERE user_id = $1 ORDER BY symbol`,
+      [userId],
+    );
+    return rows.map(mapWatchlistEntry);
+  },
+
+  async addWatchlistEntry(
+    userId: string,
+    input: WatchlistInput,
+  ): Promise<CaveWatchlistEntry> {
+    const rows = await pgQuery<WatchlistRow>(
+      `INSERT INTO cave_watchlist (id, user_id, symbol, label, note, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING id, user_id, symbol, label, note, created_at`,
+      [randomUUID(), userId, input.symbol, input.label, input.note, new Date().toISOString()],
+    );
+    return mapWatchlistEntry(rows[0]);
+  },
+
+  async removeWatchlistEntry(userId: string, id: string): Promise<boolean> {
+    const rows = await pgQuery<{ id: string }>(
+      'DELETE FROM cave_watchlist WHERE id = $1 AND user_id = $2 RETURNING id',
+      [id, userId],
+    );
+    return rows.length > 0;
+  },
+
+  async listPositions(userId: string): Promise<CavePosition[]> {
+    const rows = await pgQuery<PositionRow>(
+      `SELECT id, user_id, symbol, quantity, cost_basis, note, created_at, updated_at
+         FROM cave_positions WHERE user_id = $1 ORDER BY symbol, created_at`,
+      [userId],
+    );
+    return rows.map(mapPosition);
+  },
+
+  async createPosition(userId: string, input: PositionInput): Promise<CavePosition> {
+    const now = new Date().toISOString();
+    const rows = await pgQuery<PositionRow>(
+      `INSERT INTO cave_positions
+         (id, user_id, symbol, quantity, cost_basis, note, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
+       RETURNING id, user_id, symbol, quantity, cost_basis, note, created_at, updated_at`,
+      [randomUUID(), userId, input.symbol, input.quantity, input.costBasis, input.note, now],
+    );
+    return mapPosition(rows[0]);
+  },
+
+  async updatePosition(
+    userId: string,
+    id: string,
+    input: PositionInput,
+  ): Promise<CavePosition | null> {
+    const rows = await pgQuery<PositionRow>(
+      `UPDATE cave_positions
+          SET symbol = $3, quantity = $4, cost_basis = $5, note = $6, updated_at = $7
+        WHERE id = $1 AND user_id = $2
+       RETURNING id, user_id, symbol, quantity, cost_basis, note, created_at, updated_at`,
+      [id, userId, input.symbol, input.quantity, input.costBasis, input.note, new Date().toISOString()],
+    );
+    return rows[0] ? mapPosition(rows[0]) : null;
+  },
+
+  async deletePosition(userId: string, id: string): Promise<boolean> {
+    const rows = await pgQuery<{ id: string }>(
+      'DELETE FROM cave_positions WHERE id = $1 AND user_id = $2 RETURNING id',
+      [id, userId],
+    );
+    return rows.length > 0;
+  },
+
+  async addAuditEntry(
+    userId: string,
+    action: string,
+    entity: string,
+    detail: string,
+  ): Promise<CaveAuditEntry> {
+    // created_at defaults to DB now() (microsecond resolution) so
+    // same-millisecond audit writes still order correctly.
+    const rows = await pgQuery<AuditRow>(
+      `INSERT INTO cave_audit (id, user_id, action, entity, detail)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING id, user_id, action, entity, detail, created_at`,
+      [randomUUID(), userId, action, entity, detail],
+    );
+    return mapAuditEntry(rows[0]);
+  },
+
+  async listAudit(userId: string, limit: number): Promise<CaveAuditEntry[]> {
+    const rows = await pgQuery<AuditRow>(
+      `SELECT id, user_id, action, entity, detail, created_at
+         FROM cave_audit WHERE user_id = $1
+        ORDER BY created_at DESC LIMIT $2`,
+      [userId, limit],
+    );
+    return rows.map(mapAuditEntry);
+  },
 };
 
 // ---------------------------------------------------------------------------
@@ -349,6 +741,10 @@ const pgStore = {
 interface StoreData {
   users: CaveUser[];
   credentials: CaveCredential[];
+  theses: CaveThesis[];
+  watchlist: CaveWatchlistEntry[];
+  positions: CavePosition[];
+  audit: CaveAuditEntry[];
 }
 
 const DATA_DIR = path.join(process.cwd(), '.data');
@@ -366,13 +762,19 @@ async function readData(): Promise<StoreData> {
   try {
     const raw = await fs.readFile(DATA_FILE, 'utf8');
     const parsed = JSON.parse(raw) as Partial<StoreData>;
+    // Backward compatible: files written before the venture layer simply
+    // lack the newer keys and default to empty.
     return {
       users: Array.isArray(parsed.users) ? parsed.users : [],
       credentials: Array.isArray(parsed.credentials) ? parsed.credentials : [],
+      theses: Array.isArray(parsed.theses) ? parsed.theses : [],
+      watchlist: Array.isArray(parsed.watchlist) ? parsed.watchlist : [],
+      positions: Array.isArray(parsed.positions) ? parsed.positions : [],
+      audit: Array.isArray(parsed.audit) ? parsed.audit : [],
     };
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
-      return { users: [], credentials: [] };
+      return { users: [], credentials: [], theses: [], watchlist: [], positions: [], audit: [] };
     }
     throw err;
   }
@@ -452,6 +854,203 @@ const fileStore = {
       await writeData(data);
     });
   },
+
+  // --- Venture write layer (every access scoped by userId) ---
+
+  async listTheses(userId: string): Promise<CaveThesis[]> {
+    const data = await readData();
+    return data.theses
+      .filter((t) => t.userId === userId)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.createdAt.localeCompare(a.createdAt));
+  },
+
+  async createThesis(userId: string, input: ThesisInput): Promise<CaveThesis> {
+    return withLock(async () => {
+      const data = await readData();
+      if (!data.users.some((u) => u.id === userId)) throw new Error('user-not-found');
+      const now = new Date().toISOString();
+      const thesis: CaveThesis = {
+        id: randomUUID(),
+        userId,
+        title: input.title,
+        body: input.body,
+        conviction: input.conviction,
+        horizon: input.horizon,
+        createdAt: now,
+        updatedAt: now,
+      };
+      data.theses.push(thesis);
+      await writeData(data);
+      return thesis;
+    });
+  },
+
+  async updateThesis(
+    userId: string,
+    id: string,
+    input: ThesisInput,
+  ): Promise<CaveThesis | null> {
+    return withLock(async () => {
+      const data = await readData();
+      const thesis = data.theses.find((t) => t.id === id && t.userId === userId);
+      if (!thesis) return null;
+      thesis.title = input.title;
+      thesis.body = input.body;
+      thesis.conviction = input.conviction;
+      thesis.horizon = input.horizon;
+      thesis.updatedAt = new Date().toISOString();
+      await writeData(data);
+      return thesis;
+    });
+  },
+
+  async deleteThesis(userId: string, id: string): Promise<boolean> {
+    return withLock(async () => {
+      const data = await readData();
+      const before = data.theses.length;
+      data.theses = data.theses.filter((t) => !(t.id === id && t.userId === userId));
+      if (data.theses.length === before) return false;
+      await writeData(data);
+      return true;
+    });
+  },
+
+  async listWatchlist(userId: string): Promise<CaveWatchlistEntry[]> {
+    const data = await readData();
+    return data.watchlist
+      .filter((w) => w.userId === userId)
+      .sort((a, b) => a.symbol.localeCompare(b.symbol));
+  },
+
+  async addWatchlistEntry(
+    userId: string,
+    input: WatchlistInput,
+  ): Promise<CaveWatchlistEntry> {
+    return withLock(async () => {
+      const data = await readData();
+      if (!data.users.some((u) => u.id === userId)) throw new Error('user-not-found');
+      if (data.watchlist.some((w) => w.userId === userId && w.symbol === input.symbol)) {
+        throw new Error('watchlist-duplicate');
+      }
+      const entry: CaveWatchlistEntry = {
+        id: randomUUID(),
+        userId,
+        symbol: input.symbol,
+        label: input.label,
+        note: input.note,
+        createdAt: new Date().toISOString(),
+      };
+      data.watchlist.push(entry);
+      await writeData(data);
+      return entry;
+    });
+  },
+
+  async removeWatchlistEntry(userId: string, id: string): Promise<boolean> {
+    return withLock(async () => {
+      const data = await readData();
+      const before = data.watchlist.length;
+      data.watchlist = data.watchlist.filter((w) => !(w.id === id && w.userId === userId));
+      if (data.watchlist.length === before) return false;
+      await writeData(data);
+      return true;
+    });
+  },
+
+  async listPositions(userId: string): Promise<CavePosition[]> {
+    const data = await readData();
+    return data.positions
+      .filter((p) => p.userId === userId)
+      .sort((a, b) => a.symbol.localeCompare(b.symbol) || a.createdAt.localeCompare(b.createdAt));
+  },
+
+  async createPosition(userId: string, input: PositionInput): Promise<CavePosition> {
+    return withLock(async () => {
+      const data = await readData();
+      if (!data.users.some((u) => u.id === userId)) throw new Error('user-not-found');
+      const now = new Date().toISOString();
+      const position: CavePosition = {
+        id: randomUUID(),
+        userId,
+        symbol: input.symbol,
+        quantity: input.quantity,
+        costBasis: input.costBasis,
+        note: input.note,
+        createdAt: now,
+        updatedAt: now,
+      };
+      data.positions.push(position);
+      await writeData(data);
+      return position;
+    });
+  },
+
+  async updatePosition(
+    userId: string,
+    id: string,
+    input: PositionInput,
+  ): Promise<CavePosition | null> {
+    return withLock(async () => {
+      const data = await readData();
+      const position = data.positions.find((p) => p.id === id && p.userId === userId);
+      if (!position) return null;
+      position.symbol = input.symbol;
+      position.quantity = input.quantity;
+      position.costBasis = input.costBasis;
+      position.note = input.note;
+      position.updatedAt = new Date().toISOString();
+      await writeData(data);
+      return position;
+    });
+  },
+
+  async deletePosition(userId: string, id: string): Promise<boolean> {
+    return withLock(async () => {
+      const data = await readData();
+      const before = data.positions.length;
+      data.positions = data.positions.filter((p) => !(p.id === id && p.userId === userId));
+      if (data.positions.length === before) return false;
+      await writeData(data);
+      return true;
+    });
+  },
+
+  async addAuditEntry(
+    userId: string,
+    action: string,
+    entity: string,
+    detail: string,
+  ): Promise<CaveAuditEntry> {
+    return withLock(async () => {
+      const data = await readData();
+      if (!data.users.some((u) => u.id === userId)) throw new Error('user-not-found');
+      const entry: CaveAuditEntry = {
+        id: randomUUID(),
+        userId,
+        action,
+        entity,
+        detail,
+        createdAt: new Date().toISOString(),
+      };
+      data.audit.push(entry);
+      await writeData(data);
+      return entry;
+    });
+  },
+
+  async listAudit(userId: string, limit: number): Promise<CaveAuditEntry[]> {
+    const data = await readData();
+    // Insertion index breaks same-millisecond ties so newest stays first.
+    return data.audit
+      .map((entry, index) => ({ entry, index }))
+      .filter(({ entry }) => entry.userId === userId)
+      .sort(
+        (a, b) =>
+          b.entry.createdAt.localeCompare(a.entry.createdAt) || b.index - a.index,
+      )
+      .map(({ entry }) => entry)
+      .slice(0, limit);
+  },
 };
 
 // ---------------------------------------------------------------------------
@@ -501,4 +1100,96 @@ export async function updateCredentialAfterLogin(
   backedUp: boolean,
 ): Promise<void> {
   return store().updateCredentialAfterLogin(credentialId, newCounter, deviceType, backedUp);
+}
+
+// ---------------------------------------------------------------------------
+// Venture write layer (public; every function scoped by userId)
+// ---------------------------------------------------------------------------
+
+/** Theses for one user, most recently updated first. */
+export async function listTheses(userId: string): Promise<CaveThesis[]> {
+  return store().listTheses(userId);
+}
+
+/** Throws 'user-not-found' if userId has no user row. */
+export async function createThesis(userId: string, input: ThesisInput): Promise<CaveThesis> {
+  return store().createThesis(userId, input);
+}
+
+/** Null when the thesis does not exist or belongs to another user. */
+export async function updateThesis(
+  userId: string,
+  id: string,
+  input: ThesisInput,
+): Promise<CaveThesis | null> {
+  return store().updateThesis(userId, id, input);
+}
+
+/** False when the thesis does not exist or belongs to another user. */
+export async function deleteThesis(userId: string, id: string): Promise<boolean> {
+  return store().deleteThesis(userId, id);
+}
+
+/** Watchlist for one user, ordered by symbol. */
+export async function listWatchlist(userId: string): Promise<CaveWatchlistEntry[]> {
+  return store().listWatchlist(userId);
+}
+
+/**
+ * Throws 'watchlist-duplicate' when the symbol is already on this user's
+ * watchlist, 'user-not-found' if userId has no user row.
+ */
+export async function addWatchlistEntry(
+  userId: string,
+  input: WatchlistInput,
+): Promise<CaveWatchlistEntry> {
+  return store().addWatchlistEntry(userId, input);
+}
+
+/** False when the entry does not exist or belongs to another user. */
+export async function removeWatchlistEntry(userId: string, id: string): Promise<boolean> {
+  return store().removeWatchlistEntry(userId, id);
+}
+
+/** Positions for one user, ordered by symbol. */
+export async function listPositions(userId: string): Promise<CavePosition[]> {
+  return store().listPositions(userId);
+}
+
+/** Throws 'user-not-found' if userId has no user row. */
+export async function createPosition(
+  userId: string,
+  input: PositionInput,
+): Promise<CavePosition> {
+  return store().createPosition(userId, input);
+}
+
+/** Null when the position does not exist or belongs to another user. */
+export async function updatePosition(
+  userId: string,
+  id: string,
+  input: PositionInput,
+): Promise<CavePosition | null> {
+  return store().updatePosition(userId, id, input);
+}
+
+/** False when the position does not exist or belongs to another user. */
+export async function deletePosition(userId: string, id: string): Promise<boolean> {
+  return store().deletePosition(userId, id);
+}
+
+/** Append one audit row. Throws 'user-not-found' if userId has no user row. */
+export async function addAuditEntry(
+  userId: string,
+  action: string,
+  entity: string,
+  detail: string,
+): Promise<CaveAuditEntry> {
+  return store().addAuditEntry(userId, action, entity, detail);
+}
+
+/** Most recent audit entries for one user (limit clamped to 1..1000). */
+export async function listAudit(userId: string, limit = 100): Promise<CaveAuditEntry[]> {
+  const clamped = Math.min(1000, Math.max(1, Math.floor(limit) || 100));
+  return store().listAudit(userId, clamped);
 }

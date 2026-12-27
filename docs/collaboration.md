@@ -61,12 +61,18 @@ Repo: `ehreng/cave` (public). Cave is **not** in the Nephelis repo.
 
 ## Current state (2026-12-27)
 
-Passkey registration/sign-in (usernameless + username, add-a-device),
-invite/closed registration gate, Postgres store when `DATABASE_URL` is
-set (file store is local-only), server-protected dashboard shell with
-the NOW grid above. All data panels OFFLINE/empty; no live sources,
-command palette, writes, or map wired yet. Real-device passkey test
-happens on caveterminal.com after deploy.
+Live at caveterminal.com (Vercel + Neon; hamburger.food redirect-only).
+Passkey auth + invite gate. NOW is a data-rich decision screen: POSTURE
+strip, Polymarket odds (geo/macro-filtered, pp deltas), capped RSS news,
+live resilience rail (USGS + NWS), Coinbase spot + Treasury yields +
+FRED Brent/WTI/VIX, MODEL divergences from fetched inputs, thesis/book
+summary, map panel. Real tab routes: NOW/MAP/VENTURE/BOTS. VENTURE:
+thesis/watchlist/positions CRUD + audit log + JSON export, all
+session-checked, validated, rate-limited, user-isolated. Command palette
+(⌘K, `/`, keys 1–4) is navigation + quick capture — not a chatbot; ASK
+stays honestly not-connected until a Grok key exists. BOTS registry all
+OFFLINE. Founder steer: data-rich environment for fast decisions and
+seeing the world clearly; density over conversation.
 
 ## How to propose changes
 

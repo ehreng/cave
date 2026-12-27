@@ -186,10 +186,12 @@ Read this before deploying anywhere reachable:
 4. **No session revocation list.** Sign-out clears the cookie; a copied
    cookie stays valid until expiry or `AUTH_SECRET` rotation.
 5. **Domain binding.** See "Passkeys are domain-bound" above.
-6. **Some panels are placeholders.** MAP/VENTURE/BOTS data, the command
-   palette, thesis/watch/portfolio writes, alerts, and exports are not
-   implemented. Write actions will only land behind server-side auth,
-   validation, persistence, and audit logging.
+6. **Bots/Grok not connected; alerts not implemented.** BOTS is an honest
+   registry (all OFFLINE, with what each needs). Thesis/watchlist/position
+   writes and export ship behind server-side auth, validation, rate
+   limiting, persistence, and audit logging. Live portfolio valuation is
+   unavailable (no verified price source for arbitrary symbols) — cost
+   basis only, never invented prices.
 
 ## Data sources (server-side only)
 
@@ -197,24 +199,34 @@ All fetches happen on the server; the browser talks only to Cave. Every
 panel carries LIVE / CACHED / OFFLINE + source + `as_of`; failures render
 OFFLINE, never stale-as-live.
 
-- **Odds:** Polymarket Gamma API (`gamma-api.polymarket.com`), top active
-  markets by 24h volume, 60s cache.
+- **Odds:** Polymarket Gamma API (`gamma-api.polymarket.com`), geopolitics/
+  politics/macro favored over sports/longshots, 24h/7d pp deltas, 60s cache.
 - **News:** BBC World, NPR, and Al Jazeera RSS, merged newest-first,
   capped with overflow count, 300s cache.
-- **Markets:** Coinbase public spot (BTC/ETH), 60s cache. Brent–WTI,
-  yields, VIX, and gold stay OFFLINE until a reliable free source is
-  verified — no scraping, no invented prints.
+- **Markets:** Coinbase Exchange spot/stats/candles (BTC/ETH/PAXG gold
+  proxy, labeled as proxy — not spot XAU), 24h change + real hourly
+  sparklines, 60s cache.
+- **Yields:** US Treasury daily par curve XML (3M–30Y, bp deltas, computed
+  2s10s), 1h cache.
+- **Brent/WTI/VIX:** FRED daily CSV (no key), obs dates shown, 6h cache;
+  renders OFFLINE when FRED throttles.
+- **Resilience/map:** USGS earthquake GeoJSON + NWS active alerts
+  (`api.weather.gov`), 300s cache.
+- **Divergences:** MODEL-labeled derivations from the fetched inputs above
+  (method + inputs shown per row; no fabricated scores).
+- Rejected after live checks 2026-12-27: Stooq (404), ReliefWeb (403),
+  GDELT (stale/noisy), CBOE VIX (Cloudflare), EIA (needs key).
 
 ## Roadmap (next slices, in order)
 
 1. Account recovery design; admin/per-user invites beyond the shared
-   invite code.
-2. One NOW vertical slice end to end (markets or intel): real source,
-   TTL cache, timestamp + LIVE/CACHED/OFFLINE labeling, tests.
-3. Command palette with local parsers first (`HELP`, `POSTURE`, …).
-4. Tactical map as a cached static asset with story zoom/overlay.
+   invite code; session revocation.
+2. Alerts (price/odds/hazard thresholds) behind auth + audit.
+3. Watchlist live quotes where a verified source covers the symbol.
+4. Tactical map geometry as a cached static asset with story zoom/overlay.
 5. Grok client behind the auth gate: server-only key, timeout, budget cap,
-   cache, structured-output validation, MODEL labeling.
+   cache, structured-output validation, MODEL labeling — decision support,
+   not a chat surface.
 
 ## Contributing / agents
 
