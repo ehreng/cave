@@ -31,8 +31,13 @@ function friendlyError(err: unknown): string {
   return 'Something went wrong.';
 }
 
-export default function AuthPanel() {
+export default function AuthPanel({
+  registrationMode,
+}: {
+  registrationMode: 'open' | 'invite' | 'closed';
+}) {
   const [username, setUsername] = useState('');
+  const [inviteCode, setInviteCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{ kind: 'err' | 'ok' | ''; text: string }>({ kind: '', text: '' });
   const [supported, setSupported] = useState<boolean | null>(null);
@@ -55,9 +60,9 @@ export default function AuthPanel() {
 
   const register = () =>
     run(async () => {
-      const options = await postJson('/api/auth/register/options', { username });
+      const options = await postJson('/api/auth/register/options', { username, inviteCode });
       const response = await startRegistration({ optionsJSON: options });
-      await postJson('/api/auth/register/verify', { response });
+      await postJson('/api/auth/register/verify', { response, inviteCode });
       window.location.href = '/dashboard';
     });
 
@@ -85,9 +90,14 @@ export default function AuthPanel() {
       </div>
       <p className="meta">
         Sign in with a passkey — Face ID, Touch ID, Windows Hello, or a security
-        key. No password. Registration is open for testing; each account is
-        isolated and there is no recovery yet, so add a second passkey from
-        another device after signing in.
+        key. No password.{' '}
+        {registrationMode === 'closed'
+          ? 'Registration is closed; sign in with an existing passkey.'
+          : registrationMode === 'invite'
+            ? 'Creating an account requires an invite code.'
+            : 'Registration is open for testing.'}{' '}
+        Each account is isolated and there is no recovery yet, so add a second
+        passkey from another device after signing in.
       </p>
       {supported === false && (
         <p className="status err">
@@ -105,10 +115,32 @@ export default function AuthPanel() {
           disabled={busy}
         />
       </div>
+      {registrationMode === 'invite' && (
+        <div className="row">
+          <input
+            aria-label="Invite code"
+            placeholder="invite code"
+            autoComplete="off"
+            value={inviteCode}
+            onChange={(e) => setInviteCode(e.target.value)}
+            disabled={busy}
+          />
+        </div>
+      )}
       <div className="row">
-        <button onClick={register} disabled={busy || supported === false || !username.trim()}>
-          Create account + passkey
-        </button>
+        {registrationMode !== 'closed' && (
+          <button
+            onClick={register}
+            disabled={
+              busy ||
+              supported === false ||
+              !username.trim() ||
+              (registrationMode === 'invite' && !inviteCode.trim())
+            }
+          >
+            Create account + passkey
+          </button>
+        )}
         <button onClick={signInWithUsername} disabled={busy || supported === false || !username.trim()}>
           Sign in with username
         </button>

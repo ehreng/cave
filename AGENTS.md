@@ -44,16 +44,20 @@ of read views from write/alert/export actions.
 | `src/app/api/auth/` | Passkey register/login/logout route handlers |
 | `src/app/components/` | Client components (WebAuthn ceremonies, actions) |
 | `src/lib/auth.ts` | Sessions, challenges, RP config, rate limiting |
-| `src/lib/store.ts` | User/credential store (file-based, local testing only) |
+| `src/lib/store.ts` | User/credential store (Postgres when `DATABASE_URL` set; file-based local fallback) |
+| `db/schema.sql` | Postgres schema (keep in sync with `SCHEMA_SQL` in `src/lib/store.ts`) |
+| `docs/deploy.md` | Deploy plan for cave.82083.net (Vercel + Neon) |
 
 ## Working notes
 
-- The file store in `src/lib/store.ts` is for local/single-instance testing
-  only. The production path is Postgres behind the same interface — see
-  README "Known limits". Do not build features that assume the file store
-  is durable or shared.
-- Registration is currently open (testing). Do not add private/shared data
-  features until an invite/admin gate exists.
+- The file store fallback in `src/lib/store.ts` (no `DATABASE_URL`) is
+  for local/single-instance testing only. Production uses Postgres
+  behind the same interface. Do not build features that assume the file
+  store is durable or shared.
+- Registration is gated by `CAVE_REGISTRATION_MODE` (open/invite/closed;
+  production defaults to invite). Do not weaken the gate, and do not add
+  private/shared data features until a real admin/per-user invite design
+  exists.
 - Validate before calling work done: `npm run typecheck && npm run build`,
   then smoke-test sign-in flows you touched. Say plainly what you did not
   test (e.g. a real authenticator ceremony).

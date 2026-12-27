@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import AuthPanel from './components/AuthPanel';
-import { getSession } from '@/lib/auth';
+import { getRegistrationMode, getSession } from '@/lib/auth';
 import { getUserById } from '@/lib/store';
 
 export const dynamic = 'force-dynamic';
@@ -12,7 +12,7 @@ export default async function Home() {
   }
   return (
     <main className="term">
-      <AuthPanel />
+      <AuthPanel registrationMode={getRegistrationMode()} />
     </main>
   );
 }

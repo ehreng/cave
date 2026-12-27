@@ -6,8 +6,12 @@ umbrella. High-density, text-first, keyboard-driven. No trackers, no ads, no
 invented data.
 
 > **Status: early testing.** This repo currently contains a minimal,
-> working scaffold: passkey sign-in (desktop + mobile) and a protected
-> terminal shell whose panels are honestly labeled `OFFLINE`/empty. Market,
+> working scaffold: passkey sign-in (desktop + mobile), an invite gate for
+> new accounts, Postgres-backed storage for deployment (file store for
+> local dev), and a protected terminal shell whose panels are honestly
+> labeled `OFFLINE`/empty. Deployment target for mobile testing is
+> `cave.82083.net` on Vercel + Neon — see
+> [`docs/deploy.md`](./docs/deploy.md). Market,
 > intel, map, venture, and bot integrations are not wired yet — they land
 > one vertical slice at a time, each with a real source, a timestamp, and a
 > status label. Do not rely on this as the sole access path to anything
@@ -43,7 +47,12 @@ invented data.
 - Basic in-memory rate limiting on auth endpoints, origin checks on POSTs,
   and security headers (CSP, `nosniff`, referrer policy, permissions policy,
   COOP/CORP, HSTS in production).
-- File-based JSON user/credential store under `.data/` for local,
+- **Invite gate** for new accounts (`CAVE_REGISTRATION_MODE`:
+  `open` / `invite` / `closed`; defaults to open in development, invite
+  in production). Signed-in add-passkey bypasses it.
+- User/credential store: **Postgres** when `DATABASE_URL` is set
+  (schema in [`db/schema.sql`](./db/schema.sql), created idempotently on
+  first use), otherwise a file-based JSON store under `.data/` for local,
   single-instance testing only (see limits).
 
 ## Run it locally
@@ -90,13 +99,15 @@ Passkeys require a **secure context on a real domain**. A LAN IP address
 (`http://192.168.x.x:3000`) will **not** work for WebAuthn, and neither will
 plain HTTP on a public host.
 
-1. Deploy to an HTTPS domain (or use a tunnel that gives you a stable HTTPS
-   hostname for testing).
+1. Deploy to an HTTPS domain. The planned deployment is
+   `cave.82083.net` on Vercel + Neon Postgres — full steps in
+   [`docs/deploy.md`](./docs/deploy.md).
 2. Set env for that domain:
    ```bash
-   CAVE_RP_ID=cave.example.com
-   CAVE_ORIGIN=https://cave.example.com
+   CAVE_RP_ID=cave.82083.net
+   CAVE_ORIGIN=https://cave.82083.net
    AUTH_SECRET=...   # long random value
+   DATABASE_URL=...  # Neon pooled connection string
    ```
 3. Open the site on the phone, create an account or sign in — Face ID /
    fingerprint / device PIN approves the ceremony. Synced passkeys
@@ -115,8 +126,11 @@ domain before registering credentials you care about.
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `AUTH_SECRET` | Production | HMAC-signs session + challenge cookies. `openssl rand -base64 48`. Dev fallback: generated into `.data/auth-secret`. |
-| `CAVE_RP_ID` | Production | WebAuthn Relying Party ID, e.g. `cave.example.com`. Falls back to request Host if unset. |
-| `CAVE_ORIGIN` | Production | Expected origin, e.g. `https://cave.example.com`. Falls back to request Host/proto if unset. |
+| `DATABASE_URL` | Production | Postgres connection string (Neon pooled string on Vercel). When set, users/credentials live in Postgres; when unset, the local file store under `.data/` is used. |
+| `CAVE_RP_ID` | Production | WebAuthn Relying Party ID, e.g. `cave.82083.net`. Falls back to request Host if unset. |
+| `CAVE_ORIGIN` | Production | Expected origin, e.g. `https://cave.82083.net`. Falls back to request Host/proto if unset. |
+| `CAVE_REGISTRATION_MODE` | No | `open`, `invite`, or `closed` for new accounts. Default: `open` in development, `invite` in production. |
+| `CAVE_INVITE_CODE` | Invite mode | Shared invite code required to create an account. Compared in constant time. If invite mode is on and this is missing, registration fails closed. |
 
 Set `CAVE_RP_ID`/`CAVE_ORIGIN` explicitly in production and behind any
 proxy — the Host-header fallback is a localhost convenience, not a
@@ -135,9 +149,13 @@ substitute for explicit config.
 - **Authorization:** `/dashboard` checks the session **server-side** on
   every request. Middleware alone is never the security boundary; every
   future API route / server action must check auth itself.
-- **Registration is open** in this testing scaffold. That gives per-user
-  isolation only — there is no admin role, invite gate, or private/shared
-  data yet. Anyone who can reach a deployed instance can create an account.
+- **Registration gate:** `CAVE_REGISTRATION_MODE` is `open`, `invite`
+  (constant-time invite-code check on both register endpoints), or
+  `closed` (sign-in and signed-in add-passkey still work). Production
+  defaults to `invite`, and invite mode without `CAVE_INVITE_CODE` fails
+  closed. There is still no admin role or per-user invite system, and no
+  private/shared data yet — do not run a reachable deployment in `open`
+  mode.
 - **Headers:** CSP locked to same-origin (Next.js inline bootstrap requires
   `unsafe-inline` for scripts/styles without a nonce pipeline; everything
   else is `'self'`/`'none'`), plus `nosniff`, referrer policy, permissions
@@ -149,17 +167,22 @@ substitute for explicit config.
 
 Read this before deploying anywhere reachable:
 
-1. **File store is local-testing only.** Users/credentials live in
-   `.data/cave.json` with atomic writes. It will not work correctly on
-   serverless or multi-instance hosting (races, ephemeral filesystem).
-   **Replacement path:** Postgres with `users` and `credentials` tables,
-   unique indexes on `username` and credential `id`, and the same store
-   interface (`src/lib/store.ts`) backed by queries instead of a file.
+1. **File store is local-testing only.** Without `DATABASE_URL`,
+   users/credentials live in `.data/cave.json` with atomic writes. It
+   will not work correctly on serverless or multi-instance hosting
+   (races, ephemeral filesystem). Set `DATABASE_URL` for any real
+   deployment: the Postgres backend (`cave_users` / `cave_credentials`,
+   unique username, credential-id primary key) is implemented behind the
+   same store interface. Losing the database still loses the
+   account↔credential mapping — see backups in
+   [`docs/deploy.md`](./docs/deploy.md).
 2. **No account recovery.** Lose all passkeys for an account and the
    account is gone. Register at least two passkeys (different devices)
    for any account you care about. Recovery flows are future work.
-3. **Open registration, no roles.** See security model above. Do not put
-   private or shared data behind this until an invite/admin gate exists.
+3. **Invite gate is a shared code, no roles.** See security model
+   above. Do not put private or shared data behind this until a real
+   admin/per-user invite design exists, and close or rotate registration
+   after your own account is created.
 4. **No session revocation list.** Sign-out clears the cookie; a copied
    cookie stays valid until expiry or `AUTH_SECRET` rotation.
 5. **Domain binding.** See "Passkeys are domain-bound" above.
@@ -170,7 +193,8 @@ Read this before deploying anywhere reachable:
 
 ## Roadmap (next slices, in order)
 
-1. Postgres store + invite/admin gate; account recovery design.
+1. Account recovery design; admin/per-user invites beyond the shared
+   invite code.
 2. One NOW vertical slice end to end (markets or intel): real source,
    TTL cache, timestamp + LIVE/CACHED/OFFLINE labeling, tests.
 3. Command palette with local parsers first (`HELP`, `POSTURE`, …).

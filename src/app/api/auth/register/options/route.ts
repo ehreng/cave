@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { generateRegistrationOptions } from '@simplewebauthn/server';
 import {
   checkOrigin,
+  checkRegistrationGate,
   getRpConfig,
   getSession,
   jsonError,
@@ -39,7 +40,14 @@ export async function POST(req: Request) {
     userId = user.id;
     username = user.username;
   } else {
-    const body = (await req.json().catch(() => ({}))) as { username?: unknown };
+    const body = (await req.json().catch(() => ({}))) as {
+      username?: unknown;
+      inviteCode?: unknown;
+    };
+    // New-account gate (open/invite/closed). Signed-in add-passkey above
+    // bypasses it. Checked before username lookup to avoid enumeration.
+    const gate = checkRegistrationGate(body.inviteCode);
+    if (gate) return jsonError(gate.message, gate.status);
     const normalized = normalizeUsername(body.username);
     if (!normalized) {
       return jsonError('Username must be 3-32 chars: lowercase letters, digits, _ . -', 400);

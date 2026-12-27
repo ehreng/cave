@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { cookies, headers } from 'next/headers';
@@ -223,4 +223,75 @@ export function rateLimit(req: Request, scope: string): boolean {
 
 export function jsonError(message: string, status: number): Response {
   return Response.json({ error: message }, { status });
+}
+
+// ---------- Registration gate (open / invite / closed) ----------
+
+export type RegistrationMode = 'open' | 'invite' | 'closed';
+
+/**
+ * Registration mode from CAVE_REGISTRATION_MODE. Defaults: `open` in
+ * development (local testing), `invite` in production (a reachable
+ * deployment must never default to open registration). An unrecognized
+ * value fails closed by throwing — fix the env var.
+ */
+export function getRegistrationMode(): RegistrationMode {
+  const raw = process.env.CAVE_REGISTRATION_MODE?.trim().toLowerCase();
+  if (!raw) return process.env.NODE_ENV === 'production' ? 'invite' : 'open';
+  if (raw === 'open' || raw === 'invite' || raw === 'closed') return raw;
+  throw new Error(
+    `Invalid CAVE_REGISTRATION_MODE "${raw}". Use open, invite, or closed.`,
+  );
+}
+
+function constantTimeEqual(a: string, b: string): boolean {
+  // Hash first so timingSafeEqual always compares equal-length buffers and
+  // neither length nor prefix leaks through timing.
+  const ha = createHash('sha256').update(a).digest();
+  const hb = createHash('sha256').update(b).digest();
+  return timingSafeEqual(ha, hb);
+}
+
+export interface RegistrationGateFailure {
+  status: number;
+  message: string;
+}
+
+/**
+ * Gate check for creating a NEW account. Signed-in add-passkey flows must
+ * bypass this (they already proved possession of a registered passkey).
+ * Enforced on both register-options and register-verify.
+ *
+ * Returns null when registration may proceed, or a failure to send back.
+ * In invite mode a missing CAVE_INVITE_CODE fails closed with a 500 —
+ * misconfiguration must never silently become open registration.
+ */
+export function checkRegistrationGate(inviteCode: unknown): RegistrationGateFailure | null {
+  const mode = getRegistrationMode();
+  if (mode === 'open') return null;
+  if (mode === 'closed') {
+    return {
+      status: 403,
+      message: 'Registration is closed. Sign in with an existing passkey.',
+    };
+  }
+  // invite mode
+  const expected = process.env.CAVE_INVITE_CODE?.trim();
+  if (!expected) {
+    console.error(
+      'CAVE_REGISTRATION_MODE=invite but CAVE_INVITE_CODE is not set. ' +
+        'Registration is failing closed until it is configured.',
+    );
+    return {
+      status: 500,
+      message: 'Registration is not configured on this deployment. Contact the operator.',
+    };
+  }
+  if (typeof inviteCode !== 'string' || !constantTimeEqual(inviteCode.trim(), expected)) {
+    return {
+      status: 403,
+      message: 'A valid invite code is required to create an account.',
+    };
+  }
+  return null;
 }

@@ -2,6 +2,7 @@ import { verifyRegistrationResponse } from '@simplewebauthn/server';
 import type { RegistrationResponseJSON } from '@simplewebauthn/server';
 import {
   checkOrigin,
+  checkRegistrationGate,
   consumeChallenge,
   createSession,
   getRpConfig,
@@ -24,8 +25,21 @@ export async function POST(req: Request) {
     return jsonError('Registration challenge expired. Start again.', 400);
   }
 
-  const body = (await req.json().catch(() => ({}))) as { response?: RegistrationResponseJSON };
+  const body = (await req.json().catch(() => ({}))) as {
+    response?: RegistrationResponseJSON;
+    inviteCode?: unknown;
+  };
   if (!body.response) return jsonError('Missing registration response.', 400);
+
+  // Re-check the new-account gate at verify time (options alone is not
+  // enough: mode/code may have changed, and the endpoint must stand alone).
+  // Signed-in add-passkey for the same user bypasses it.
+  const session = await getSession();
+  const isAddPasskey = Boolean(session && session.userId === challenge.userId);
+  if (!isAddPasskey) {
+    const gate = checkRegistrationGate(body.inviteCode);
+    if (gate) return jsonError(gate.message, gate.status);
+  }
 
   const { rpID, origin } = await getRpConfig();
   let verification;
@@ -59,9 +73,8 @@ export async function POST(req: Request) {
     lastUsedAt: null,
   };
 
-  const session = await getSession();
   try {
-    if (session && session.userId === challenge.userId) {
+    if (isAddPasskey) {
       await addCredential(record);
     } else {
       if (await getUserById(challenge.userId)) {
