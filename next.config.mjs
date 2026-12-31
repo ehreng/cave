@@ -32,6 +32,11 @@ const securityHeaders = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
+  // AGENTS.md is the house contract. Do not let `next dev` append to it.
+  agentRules: false,
+  experimental: {
+    agentUpgrade: false,
+  },
   async headers() {
     // Private surfaces (dashboard + API) are never cached by browsers
     // or intermediaries; pages also verify the session server-side.

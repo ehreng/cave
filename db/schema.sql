@@ -135,3 +135,53 @@ CREATE UNIQUE INDEX IF NOT EXISTS cave_audit_user_idem_idx
 
 CREATE INDEX IF NOT EXISTS cave_audit_user_id_idx
   ON cave_audit (user_id, created_at DESC);
+
+-- Seat ledger. Also created on first ledger use (src/lib/ledger.ts).
+-- Notes and prints are the person's own words. Tape pins are append-only
+-- copies of feeds Cave had already fetched. Prints have no score column.
+
+CREATE TABLE IF NOT EXISTS cave_notes (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL,
+  CONSTRAINT cave_notes_user_fk
+    FOREIGN KEY (user_id) REFERENCES cave_users (id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS cave_notes_user_idx
+  ON cave_notes (user_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS cave_prints (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  label TEXT NOT NULL,
+  market TEXT NOT NULL,
+  side TEXT NOT NULL,
+  size TEXT NOT NULL,
+  unit TEXT NOT NULL,
+  observed_at TIMESTAMPTZ NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL,
+  CONSTRAINT cave_prints_user_fk
+    FOREIGN KEY (user_id) REFERENCES cave_users (id) ON DELETE CASCADE,
+  CONSTRAINT cave_prints_side_check CHECK (side IN ('YES', 'NO', 'UNKNOWN')),
+  CONSTRAINT cave_prints_unit_check CHECK (unit IN ('USDC', 'SHARES'))
+);
+
+CREATE INDEX IF NOT EXISTS cave_prints_user_idx
+  ON cave_prints (user_id, observed_at DESC);
+
+CREATE TABLE IF NOT EXISTS cave_tape (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  pinned_at TIMESTAMPTZ NOT NULL,
+  payload JSONB NOT NULL,
+  CONSTRAINT cave_tape_user_fk
+    FOREIGN KEY (user_id) REFERENCES cave_users (id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS cave_tape_user_idx
+  ON cave_tape (user_id, pinned_at DESC);

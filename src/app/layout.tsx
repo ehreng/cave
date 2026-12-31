@@ -3,7 +3,8 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'Cave',
-  description: 'Institutional intelligence and knowledge terminal',
+  description:
+    'A private intelligence terminal. One frame, labeled feeds, a tape, wallet prints without a score, and case notes that stay on the server.',
   applicationName: 'Cave',
 };
 

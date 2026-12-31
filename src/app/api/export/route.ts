@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { headers } from 'next/headers';
 import { getSession } from '@/lib/auth';
 import { buildExportPayload } from '@/lib/exportPayload';
+import { listNotes, listPrints, listTape } from '@/lib/ledger';
 import {
   addAuditEntry,
   listAudit,
@@ -42,11 +43,14 @@ export async function GET(): Promise<Response> {
         .update(JSON.stringify({ action: 'export.download', format: 'json' }))
         .digest('hex'),
     });
-    const [thesis, watchlist, positions, audit] = await Promise.all([
+    const [thesis, watchlist, positions, audit, notes, prints, tape] = await Promise.all([
       listTheses(session.userId),
       listWatchlist(session.userId),
       listPositions(session.userId),
       listAudit(session.userId, 1000),
+      listNotes(session.userId),
+      listPrints(session.userId),
+      listTape(session.userId),
     ]);
 
     // Field allowlist: no auth/session/credential material can leak.
@@ -55,6 +59,9 @@ export async function GET(): Promise<Response> {
       watchlist,
       positions,
       audit,
+      notes,
+      prints,
+      tape,
     });
 
     return new Response(JSON.stringify(payload, null, 2), {

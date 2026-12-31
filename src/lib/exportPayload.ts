@@ -1,3 +1,4 @@
+import type { CaseNote, TapePin, WalletPrint } from '@/lib/ledger';
 import type {
   CaveAuditEntry,
   CavePosition,
@@ -19,6 +20,9 @@ export function buildExportPayload(input: {
   watchlist: CaveWatchlistEntry[];
   positions: CavePosition[];
   audit: CaveAuditEntry[];
+  notes: CaseNote[];
+  prints: WalletPrint[];
+  tape: TapePin[];
 }) {
   return {
     exportedAt: new Date().toISOString(),
@@ -59,6 +63,30 @@ export function buildExportPayload(input: {
       requestId: a.requestId,
       summary: a.summary,
       payloadHash: a.payloadHash,
+    })),
+    notes: input.notes.map((n) => ({
+      id: n.id,
+      title: n.title,
+      body: n.body,
+      createdAt: n.createdAt,
+      updatedAt: n.updatedAt,
+    })),
+    prints: input.prints.map((p) => ({
+      id: p.id,
+      label: p.label,
+      market: p.market,
+      side: p.side,
+      size: p.size,
+      unit: p.unit,
+      observedAt: p.observedAt,
+      note: p.note,
+      createdAt: p.createdAt,
+      provenance: 'USER',
+    })),
+    tape: input.tape.map((t) => ({
+      id: t.id,
+      pinnedAt: t.pinnedAt,
+      payload: t.payload,
     })),
   };
 }

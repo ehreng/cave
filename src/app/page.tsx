@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import AuthPanel from './components/AuthPanel';
+import House from './components/House';
 import { getRegistrationMode, getSession } from '@/lib/auth';
 import { getUserById } from '@/lib/store';
 
@@ -10,9 +10,5 @@ export default async function Home() {
   if (session && (await getUserById(session.userId))) {
     redirect('/dashboard');
   }
-  return (
-    <main className="term">
-      <AuthPanel registrationMode={getRegistrationMode()} />
-    </main>
-  );
+  return <House registrationMode={getRegistrationMode()} signedIn={false} />;
 }

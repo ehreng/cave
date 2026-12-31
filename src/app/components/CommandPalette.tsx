@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { addWatchlist, createThesis } from '@/lib/actions';
+import { pinBoard } from '@/lib/ledgerActions';
 
 /**
  * Command palette — navigation + quick capture + filters, NOT a chatbot.
@@ -13,7 +14,7 @@ import { addWatchlist, createThesis } from '@/lib/actions';
  *
  * Keys: ⌘K / Ctrl-K toggles, '/' opens, Esc closes, Enter runs,
  * ↑/↓ cycle command history (shell-style, in-memory only).
- * Number keys 1–4 switch tabs when not typing in a field.
+ * Number keys 1–7 switch tabs when not typing in a field.
  *
  * Write commands go through server actions in '@/lib/actions'
  * (addWatchlist / createThesis), which own server-side auth,
@@ -30,11 +31,16 @@ const TABS = [
   { key: '2', label: 'MAP', href: '/dashboard/map' },
   { key: '3', label: 'VENTURE', href: '/dashboard/venture' },
   { key: '4', label: 'BOTS', href: '/dashboard/bots' },
+  { key: '5', label: 'TAPE', href: '/dashboard/tape' },
+  { key: '6', label: 'PRINTS', href: '/dashboard/prints' },
+  { key: '7', label: 'DESK', href: '/dashboard/desk' },
 ] as const;
 
 const HELP_LINES = [
-  'NOW · MAP · VENTURE · BOTS — switch tab (or keys 1–4 outside a field)',
+  'NOW · MAP · VENTURE · BOTS · TAPE · PRINTS · DESK — switch tab (or keys 1–7 outside a field)',
   'POSTURE — compact status summary',
+  'PIN — store the board Cave has right now (append-only)',
+  'HOUSE — read the prospectus',
   'ADD WATCH <symbol> — add to watchlist',
   'THESIS <title> — capture a thesis',
   'EXPORT — download your data (/api/export)',
@@ -50,6 +56,11 @@ const SUGGESTIONS = [
   'MAP',
   'VENTURE',
   'BOTS',
+  'TAPE',
+  'PRINTS',
+  'DESK',
+  'PIN',
+  'HOUSE',
   'ADD WATCH ',
   'THESIS ',
   'EXPORT',
@@ -120,7 +131,7 @@ export default function CommandPalette({
     if (open) inputRef.current?.focus();
   }, [open]);
 
-  // Global keys: ⌘K/Ctrl-K toggle, '/' open, 1–4 tab switch.
+  // Global keys: ⌘K/Ctrl-K toggle, '/' open, 1–7 tab switch.
   useEffect(() => {
     if (!mounted) return;
     function onKeyDown(e: KeyboardEvent) {
@@ -191,6 +202,31 @@ export default function CommandPalette({
             ],
           });
           return;
+        case 'HOUSE':
+        case 'PROSPECTUS':
+          closePalette();
+          router.push('/prospectus');
+          return;
+        case 'PIN': {
+          setBusy(true);
+          try {
+            const res = await pinBoard();
+            if ('error' in res) setResult({ kind: 'error', lines: [res.error] });
+            else {
+              setResult({ kind: 'ok', lines: ['Board pinned. Open TAPE to read it.'] });
+              setValue('');
+              router.refresh();
+            }
+          } catch {
+            setResult({
+              kind: 'error',
+              lines: ['Could not pin the board. Nothing was confirmed.'],
+            });
+          } finally {
+            setBusy(false);
+          }
+          return;
+        }
         case 'EXPORT':
           setResult({ kind: 'info', lines: ['Exporting…'] });
           window.location.href = '/api/export';
