@@ -13,8 +13,10 @@ import type { ProvenanceStatus } from '@/app/components/ProvenanceBadge';
  * look the same to the caller.
  *
  * Prints store the number the person typed. There is no quality score
- * column, on purpose. Tape pins store a compact copy of feeds Cave
- * had already fetched. They are not edited in place.
+ * column, on purpose. Tape pins are append-only. A pin freezes three
+ * hands and does not mix them: source is the feed copy, with the status
+ * it carried; cave records that no model reading was attached; you is
+ * an optional line. A later fetch does not rewrite the pin.
  */
 
 export const NOTE_CAP = 200;
@@ -69,12 +71,87 @@ export interface TapeQuote {
   change24hPct: number | null;
 }
 
+/** A source slice is never MODEL. Inference is a different hand. */
+export type SourceStatus = Exclude<ProvenanceStatus, 'MODEL'>;
+
 export interface TapeSlice<T> {
-  status: ProvenanceStatus;
+  status: SourceStatus;
   source: string;
   asOf: string | null;
   rows: T;
 }
+
+export interface TapeHazard {
+  id: string;
+  kind: 'quake' | 'alert';
+  source: string;
+  title: string;
+  severityLabel: string;
+  place: string;
+  time: string;
+  link: string | null;
+  scope: 'Utah' | 'National' | 'Global';
+}
+
+export interface TapeWire {
+  title: string;
+  source: string;
+  publishedAt: string | null;
+  link: string | null;
+}
+
+export interface TapeSpaceReading {
+  radio: number | null;
+  solar: number | null;
+  geomagnetic: number | null;
+  radioText: string | null;
+  solarText: string | null;
+  geomagneticText: string | null;
+  forecastGeomagnetic: number | null;
+  forecastText: string | null;
+  forecastDate: string | null;
+  kp: number | null;
+  kpTime: string | null;
+  alertCode: string | null;
+  alertIssued: string | null;
+  alertLine: string | null;
+}
+
+export interface TapeSituation {
+  ground: TapeSlice<TapeHazard[]> & {
+    failedSources: string[];
+    counts: { quakes: number; utahAlerts: number; nationalSevere: number };
+    /** Rows on the resilience feed that the house cut did not keep. */
+    omitted: number;
+  };
+  space: {
+    status: SourceStatus;
+    source: string;
+    asOf: string | null;
+    reading: TapeSpaceReading;
+  };
+  wires: TapeSlice<TapeWire[]> & {
+    overflow: number;
+    failedSources: string[];
+    /** Headlines on the wire that the house cut did not keep. */
+    omitted: number;
+  };
+}
+
+/** The line the person typed. Not a price and not a feed. */
+export interface TapeYou {
+  line: string;
+}
+
+/**
+ * Present on pins written after the three-hand record.
+ * attached is false: this pin carries no model reading.
+ */
+export interface TapeCaveHand {
+  attached: false;
+}
+
+export const YOU_LINE_MAX = 240;
 
 export interface TapePayload {
   version: 1;
@@ -84,6 +161,12 @@ export interface TapePayload {
     failedSources: string[];
   };
   markets: TapeSlice<TapeQuote[]>;
+  /** Absent on pins written before the situation freeze. */
+  situation?: TapeSituation;
+  /** Absent when the person did not type a line. */
+  you?: TapeYou;
+  /** Absent on pins written before the three-hand record. */
+  cave?: TapeCaveHand;
 }
 
 export interface TapePin {
@@ -270,11 +353,296 @@ function toIso(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
-function asPayload(value: unknown): TapePayload | null {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function clip(value: unknown, max: number): string | null {
+  if (typeof value !== 'string') return null;
+  const text = value.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!text) return null;
+  return text.length > max ? text.slice(0, max) : text;
+}
+
+function asSourceStatus(value: unknown): SourceStatus | null {
+  if (
+    value === 'LIVE' ||
+    value === 'CACHED' ||
+    value === 'STALE' ||
+    value === 'OFFLINE' ||
+    value === 'UNAVAILABLE'
+  ) {
+    return value;
+  }
+  return null;
+}
+
+function asStamp(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  const text = clip(value, 40);
+  if (!text || !Number.isFinite(Date.parse(text))) return null;
+  return text;
+}
+
+function asCount(value: unknown, max: number): number | null {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > max) return null;
+  return value;
+}
+
+function asNum(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  return value;
+}
+
+function asHttps(value: unknown): string | null {
+  const text = clip(value, 400);
+  if (!text || !text.startsWith('https://')) return null;
+  return text;
+}
+
+function asNames(value: unknown, max: number): string[] {
+  if (!Array.isArray(value)) return [];
+  const names: string[] = [];
+  for (const item of value) {
+    const name = clip(item, 40);
+    if (name) names.push(name);
+    if (names.length >= max) break;
+  }
+  return names;
+}
+
+function asSliceHead(raw: unknown): { status: SourceStatus; source: string; asOf: string | null } | null {
+  if (!isRecord(raw)) return null;
+  const status = asSourceStatus(raw.status);
+  const source = clip(raw.source, 160);
+  if (!status || !source) return null;
+  if (raw.asOf !== null && raw.asOf !== undefined && asStamp(raw.asOf) === null) return null;
+  return { status, source, asOf: asStamp(raw.asOf) };
+}
+
+function asOdds(raw: unknown): TapePayload['odds'] | null {
+  const head = asSliceHead(raw);
+  if (!head || !isRecord(raw) || !Array.isArray(raw.rows)) return null;
+  const rows: TapeMarket[] = [];
+  for (const item of raw.rows) {
+    if (!isRecord(item)) continue;
+    const question = clip(item.question, 300);
+    const outcome = clip(item.outcome, 80);
+    const probabilityPct = asNum(item.probabilityPct);
+    const volume24hUsd = asNum(item.volume24hUsd);
+    if (!question || !outcome || probabilityPct === null || volume24hUsd === null) continue;
+    if (probabilityPct < 0 || probabilityPct > 100 || volume24hUsd < 0) continue;
+    rows.push({ question, outcome, probabilityPct, volume24hUsd });
+    if (rows.length >= 12) break;
+  }
+  const shown = asCount(raw.shown, 100);
+  return { ...head, shown: shown ?? rows.length, rows };
+}
+
+function asNews(raw: unknown): TapePayload['news'] | null {
+  const head = asSliceHead(raw);
+  if (!head || !isRecord(raw) || !Array.isArray(raw.rows)) return null;
+  const overflow = asCount(raw.overflow, 100_000);
+  if (overflow === null) return null;
+  const rows: TapeHeadline[] = [];
+  for (const item of raw.rows) {
+    if (!isRecord(item)) continue;
+    const title = clip(item.title, 300);
+    const source = clip(item.source, 80);
+    if (!title || !source) continue;
+    if (item.publishedAt !== null && item.publishedAt !== undefined && asStamp(item.publishedAt) === null) {
+      continue;
+    }
+    rows.push({ title, source, publishedAt: asStamp(item.publishedAt) });
+    if (rows.length >= 24) break;
+  }
+  return { ...head, overflow, failedSources: asNames(raw.failedSources, 8), rows };
+}
+
+function asMarkets(raw: unknown): TapePayload['markets'] | null {
+  const head = asSliceHead(raw);
+  if (!head || !isRecord(raw) || !Array.isArray(raw.rows)) return null;
+  const rows: TapeQuote[] = [];
+  for (const item of raw.rows) {
+    if (!isRecord(item)) continue;
+    const pair = clip(item.pair, 40);
+    const label = clip(item.label, 80);
+    const priceUsd = asNum(item.priceUsd);
+    if (!pair || !label || priceUsd === null || priceUsd < 0) continue;
+    const change = item.change24hPct === null ? null : asNum(item.change24hPct);
+    if (item.change24hPct !== null && change === null) continue;
+    rows.push({ pair, label, priceUsd, change24hPct: change });
+    if (rows.length >= 12) break;
+  }
+  return { ...head, rows };
+}
+
+function asGround(raw: unknown): TapeSituation['ground'] | null {
+  const head = asSliceHead(raw);
+  if (!head || !isRecord(raw) || !isRecord(raw.counts) || !Array.isArray(raw.rows)) return null;
+  const quakes = asCount(raw.counts.quakes, 100_000);
+  const utahAlerts = asCount(raw.counts.utahAlerts, 100_000);
+  const nationalSevere = asCount(raw.counts.nationalSevere, 100_000);
+  const omitted = asCount(raw.omitted, 100);
+  if (quakes === null || utahAlerts === null || nationalSevere === null || omitted === null) return null;
+  const rows: TapeHazard[] = [];
+  for (const item of raw.rows) {
+    if (!isRecord(item)) continue;
+    const id = clip(item.id, 80);
+    const title = clip(item.title, 300);
+    const severityLabel = clip(item.severityLabel, 80);
+    const place = clip(item.place, 180);
+    const source = clip(item.source, 80);
+    const time = asStamp(item.time);
+    const kind = item.kind === 'quake' || item.kind === 'alert' ? item.kind : null;
+    const scope = item.scope === 'Utah' || item.scope === 'National' || item.scope === 'Global' ? item.scope : null;
+    if (!id || !title || !severityLabel || !place || !source || !time || !kind || !scope) continue;
+    rows.push({
+      id,
+      kind,
+      source,
+      title,
+      severityLabel,
+      place,
+      time,
+      link: asHttps(item.link),
+      scope,
+    });
+    if (rows.length >= 8) break;
+  }
+  return {
+    ...head,
+    failedSources: asNames(raw.failedSources, 8),
+    counts: { quakes, utahAlerts, nationalSevere },
+    omitted,
+    rows,
+  };
+}
+
+function asSpace(raw: unknown): TapeSituation['space'] | null {
+  const head = asSliceHead(raw);
+  if (!head || !isRecord(raw) || !isRecord(raw.reading)) return null;
+  const reading = raw.reading;
+  const numOrNull = (key: string): number | null | undefined => {
+    const value = reading[key];
+    if (value === null) return null;
+    if (typeof value !== 'number') return undefined;
+    return asNum(value);
+  };
+  const radio = numOrNull('radio');
+  const solar = numOrNull('solar');
+  const geomagnetic = numOrNull('geomagnetic');
+  const forecastGeomagnetic = numOrNull('forecastGeomagnetic');
+  const kp = numOrNull('kp');
+  if (
+    radio === undefined ||
+    solar === undefined ||
+    geomagnetic === undefined ||
+    forecastGeomagnetic === undefined ||
+    kp === undefined
+  ) {
+    return null;
+  }
+  return {
+    ...head,
+    reading: {
+      radio,
+      solar,
+      geomagnetic,
+      radioText: clip(reading.radioText, 40),
+      solarText: clip(reading.solarText, 40),
+      geomagneticText: clip(reading.geomagneticText, 40),
+      forecastGeomagnetic,
+      forecastText: clip(reading.forecastText, 40),
+      forecastDate: clip(reading.forecastDate, 40),
+      kp,
+      kpTime: asStamp(reading.kpTime),
+      alertCode: clip(reading.alertCode, 40),
+      alertIssued: asStamp(reading.alertIssued),
+      alertLine: clip(reading.alertLine, 160),
+    },
+  };
+}
+
+function asWires(raw: unknown): TapeSituation['wires'] | null {
+  const head = asSliceHead(raw);
+  if (!head || !isRecord(raw) || !Array.isArray(raw.rows)) return null;
+  const overflow = asCount(raw.overflow, 100_000);
+  const omitted = asCount(raw.omitted, 100);
+  if (overflow === null || omitted === null) return null;
+  const rows: TapeWire[] = [];
+  for (const item of raw.rows) {
+    if (!isRecord(item)) continue;
+    const title = clip(item.title, 300);
+    const source = clip(item.source, 80);
+    if (!title || !source) continue;
+    if (item.publishedAt !== null && item.publishedAt !== undefined && asStamp(item.publishedAt) === null) {
+      continue;
+    }
+    rows.push({
+      title,
+      source,
+      publishedAt: asStamp(item.publishedAt),
+      link: asHttps(item.link),
+    });
+    if (rows.length >= 8) break;
+  }
+  return { ...head, overflow, omitted, failedSources: asNames(raw.failedSources, 8), rows };
+}
+
+function asSituation(raw: unknown): TapeSituation | undefined {
+  if (raw === undefined) return undefined;
+  if (!isRecord(raw)) return undefined;
+  const ground = asGround(raw.ground);
+  const space = asSpace(raw.space);
+  const wires = asWires(raw.wires);
+  if (!ground || !space || !wires) return undefined;
+  return { ground, space, wires };
+}
+
+export function cleanYouLine(value: string): string | null {
+  const line = value.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!line || line.length > YOU_LINE_MAX) return null;
+  return line;
+}
+
+function asYou(raw: unknown): TapeYou | undefined {
+  if (raw === undefined) return undefined;
+  if (!isRecord(raw) || typeof raw.line !== 'string') return undefined;
+  const line = cleanYouLine(raw.line);
+  if (!line) return undefined;
+  return { line };
+}
+
+function asCave(raw: unknown): TapeCaveHand | undefined {
+  if (raw === undefined) return undefined;
+  if (!isRecord(raw) || raw.attached !== false) return undefined;
+  if (Object.keys(raw).length !== 1) return undefined;
+  return { attached: false };
+}
+
+/**
+ * Read a stored pin. Version-1 pins that predate the situation freeze
+ * still load. A source slice labeled MODEL is refused. Optional hands
+ * that do not match the contract are omitted rather than rendered.
+ * Returns null when the odds, news, or market hand itself is unreadable,
+ * or when a situation object is present but not a real situation.
+ */
+export function readTapePayload(value: unknown): TapePayload | null {
   const raw = typeof value === 'string' ? safeParse(value) : value;
-  if (!raw || typeof raw !== 'object') return null;
-  const payload = raw as TapePayload;
-  if (payload.version !== 1 || !payload.odds || !payload.news || !payload.markets) return null;
+  if (!isRecord(raw) || raw.version !== 1) return null;
+  const odds = asOdds(raw.odds);
+  const news = asNews(raw.news);
+  const markets = asMarkets(raw.markets);
+  if (!odds || !news || !markets) return null;
+  if (raw.situation !== undefined && asSituation(raw.situation) === undefined) return null;
+  const situation = asSituation(raw.situation);
+  const you = asYou(raw.you);
+  const cave = asCave(raw.cave);
+  const payload: TapePayload = { version: 1, odds, news, markets };
+  if (situation) payload.situation = situation;
+  if (you) payload.you = you;
+  if (cave) payload.cave = cave;
   return payload;
 }
 
@@ -342,7 +710,7 @@ interface TapeRow {
 }
 
 function mapTape(row: TapeRow): TapePin | null {
-  const payload = asPayload(row.payload);
+  const payload = readTapePayload(row.payload);
   if (!payload) return null;
   return {
     id: row.id,
@@ -557,17 +925,26 @@ export async function listTape(userId: string, limit = TAPE_CAP): Promise<TapePi
   }
   const data = await readFileStore();
   return data.tape
-    .filter((t) => t.userId === userId && asPayload(t.payload))
+    .flatMap((t) => {
+      if (t.userId !== userId) return [];
+      const payload = readTapePayload(t.payload);
+      if (!payload) return [];
+      return [{ ...t, payload }];
+    })
     .sort((a, b) => b.pinnedAt.localeCompare(a.pinnedAt))
     .slice(0, cap);
 }
 
 export async function createTapePin(userId: string, payload: TapePayload): Promise<TapePin> {
+  const clean = readTapePayload(payload);
+  if (!clean?.situation || clean.cave?.attached !== false) {
+    throw new Error('tape-payload');
+  }
   const pin: TapePin = {
     id: randomUUID(),
     userId,
     pinnedAt: new Date().toISOString(),
-    payload,
+    payload: clean,
   };
   if (usePostgres()) {
     await withPg(async (client) => {

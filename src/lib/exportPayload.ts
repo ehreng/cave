@@ -86,7 +86,15 @@ export function buildExportPayload(input: {
     tape: input.tape.map((t) => ({
       id: t.id,
       pinnedAt: t.pinnedAt,
-      payload: t.payload,
+      payload: {
+        version: t.payload.version,
+        odds: t.payload.odds,
+        news: t.payload.news,
+        markets: t.payload.markets,
+        ...(t.payload.situation ? { situation: t.payload.situation } : {}),
+        ...(t.payload.you ? { you: { line: t.payload.you.line } } : {}),
+        ...(t.payload.cave ? { cave: { attached: false as const } } : {}),
+      },
     })),
   };
 }

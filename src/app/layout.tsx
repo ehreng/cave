@@ -7,7 +7,7 @@ import { parseLang } from './components/houseCopy';
 export const metadata: Metadata = {
   title: 'Cave',
   description:
-    'Nephelis Industries. A private terminal. The public page shows labeled situation feeds. The book, the record, and the file open with a passkey.',
+    'Nephelis Industries. The public page shows labeled situation feeds. A pin keeps what a feed said, what Cave computed, and what you wrote apart.',
   applicationName: 'Cave',
 };
 

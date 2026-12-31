@@ -39,7 +39,7 @@ const TABS = [
 const HELP_LINES = [
   'NOW · MAP · BOOK · BOTS · RECORD · ENTRIES · FILE — switch tab (or keys 1–7 outside a field). BOOK also answers VENTURE. RECORD also answers TAPE. ENTRIES also answers PRINTS. FILE also answers DESK.',
   'POSTURE — compact status summary',
-  'PIN — store the board Cave has right now (append-only)',
+  'PIN — freeze the source feeds. PIN <line> also freezes one line you type. A pin is not edited afterward.',
   'HOUSE — read the prospectus',
   'ADD WATCH <symbol> — add to watchlist',
   'THESIS <title> — capture a thesis',
@@ -214,10 +214,17 @@ export default function CommandPalette({
         case 'PIN': {
           setBusy(true);
           try {
-            const res = await pinBoard();
+            const res = await pinBoard(arg);
             if ('error' in res) setResult({ kind: 'error', lines: [res.error] });
             else {
-              setResult({ kind: 'ok', lines: ['Board pinned. Open RECORD to read it.'] });
+              setResult({
+                kind: 'ok',
+                lines: [
+                  arg
+                    ? 'Board pinned with your line. Open RECORD to read it.'
+                    : 'Board pinned. Open RECORD to read it.',
+                ],
+              });
               setValue('');
               router.refresh();
             }

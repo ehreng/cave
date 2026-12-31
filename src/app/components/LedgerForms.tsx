@@ -169,12 +169,38 @@ export function DeletePrint({ id }: { id: string }) {
 
 export function PinControl() {
   const { pending, message, run } = useLedgerAction();
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const line = String(new FormData(form).get('you') ?? '');
+    run(async () => {
+      const result = await pinBoard(line);
+      if (!('error' in result)) form.reset();
+      return result;
+    }, line.trim() ? 'Board pinned with your line.' : 'Board pinned.');
+  }
+
   return (
-    <div className="vm-form">
-      <button type="button" disabled={pending} onClick={() => run(() => pinBoard(), 'Board pinned.')}>
+    <form className="vm-form" onSubmit={onSubmit}>
+      <label className="vm-field">
+        What I am doing
+        <input
+          className="vm-input"
+          name="you"
+          maxLength={240}
+          autoComplete="off"
+          disabled={pending}
+          aria-describedby="pin-you-hint"
+        />
+      </label>
+      <p id="pin-you-hint" className="meta">
+        Optional. Frozen on the pin. It is not a price and it is not edited afterward.
+      </p>
+      <button type="submit" disabled={pending}>
         {pending ? 'Reading the board…' : 'Pin the board now'}
       </button>
       <Status message={message} />
-    </div>
+    </form>
   );
 }

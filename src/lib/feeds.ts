@@ -317,6 +317,8 @@ const NEWS_FEEDS: { source: string; url: string }[] = [
 ];
 const NEWS_TTL_S = 300;
 const NEWS_SHOWN = 8;
+/** Hazard and wire rows the public instrument shows. A pin freezes this cut. */
+export const HOUSE_LIST_CAP = 5;
 const NEWS_OVERFLOW_SHOWN = 24;
 
 function decodeXml(text: string): string {

@@ -1,5 +1,5 @@
 import type { RegistrationMode } from '@/lib/auth';
-import type { FeedResult, NewsData, ResilienceData, SpaceWeatherData } from '@/lib/feeds';
+import { HOUSE_LIST_CAP, type FeedResult, type NewsData, type ResilienceData, type SpaceWeatherData } from '@/lib/feeds';
 import Script from 'next/script';
 import AuthPanel from './AuthPanel';
 import { denver } from './denver';
@@ -34,8 +34,8 @@ export default function House({
 }) {
   const copy = COPY[lang];
   const sw = space.data;
-  const hazards = ground.data.items.slice(0, 5);
-  const headlines = wires.data.items.slice(0, 5);
+  const hazards = ground.data.items.slice(0, HOUSE_LIST_CAP);
+  const headlines = wires.data.items.slice(0, HOUSE_LIST_CAP);
 
   return (
     <div className="site" data-scheme={scheme} lang={lang}>
@@ -106,6 +106,7 @@ export default function House({
               <li>⌘K · palette</li>
               <li>/ · palette</li>
               <li>Esc · close</li>
+              <li>{copy.pinKey}</li>
             </ul>
             {signedIn ? null : <AuthPanel registrationMode={registrationMode} />}
           </div>
@@ -122,6 +123,16 @@ export default function House({
         </p>
 
         <section className="site-board-lite" aria-label={copy.situation}>
+          <div className="site-row">
+            <h2>{copy.hands}</h2>
+            <p className="site-span">{copy.handsLead}</p>
+          </div>
+          <ul className="site-comms">
+            <li>{copy.handSourceLabel}. {copy.handSource}</li>
+            <li>{copy.handCaveLabel}. {copy.handCave}</li>
+            <li>{copy.handYouLabel}. {copy.handYou}</li>
+          </ul>
+
           <div className="site-row">
             <h2>{copy.ground} · {copy.sky}</h2>
             <ProvenanceBadge status={ground.status} source={ground.source} asOf={denver(ground.asOf)} />

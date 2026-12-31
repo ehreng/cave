@@ -4,17 +4,28 @@ import { randomUUID } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { headers } from 'next/headers';
 import { getSession } from '@/lib/auth';
-import { getMarkets, getNews, getOdds } from '@/lib/feeds';
+import {
+  getMarkets,
+  getNews,
+  getOdds,
+  getResilience,
+  getSpaceWeather,
+  HOUSE_LIST_CAP,
+} from '@/lib/feeds';
 import {
   LedgerError,
+  YOU_LINE_MAX,
+  cleanYouLine,
   createNote,
   createPrint,
   createTapePin,
   deleteNote,
   deletePrint,
   listTape,
+  readTapePayload,
   type PrintSide,
   type PrintUnit,
+  type SourceStatus,
   type TapePayload,
 } from '@/lib/ledger';
 import { addAuditEntry, getUserById, type AuditMeta } from '@/lib/store';
@@ -230,15 +241,58 @@ export async function removePrint(id: string): Promise<LedgerActionResult> {
   return { ok: true };
 }
 
+function sourceStatus(status: string): SourceStatus {
+  if (
+    status === 'LIVE' ||
+    status === 'CACHED' ||
+    status === 'STALE' ||
+    status === 'OFFLINE' ||
+    status === 'UNAVAILABLE'
+  ) {
+    return status;
+  }
+  throw new Error('source slice cannot be MODEL');
+}
+
+function takeYouLine(value: unknown): { line: string | null } | { error: string } {
+  if (value === undefined || value === null) return { line: null };
+  if (typeof value !== 'string') return { error: 'The line has to be text. Nothing was pinned.' };
+  const blank = value.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!blank) return { line: null };
+  const line = cleanYouLine(value);
+  if (!line) {
+    return { error: `The line is longer than ${YOU_LINE_MAX} characters. Nothing was pinned.` };
+  }
+  return { line };
+}
+
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map((item) => canonical(item)).join(',')}]`;
+  if (value && typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    return `{${Object.keys(record)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${canonical(record[key])}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
+}
+
 function boardPayload(
   odds: Awaited<ReturnType<typeof getOdds>>,
   news: Awaited<ReturnType<typeof getNews>>,
   markets: Awaited<ReturnType<typeof getMarkets>>,
+  ground: Awaited<ReturnType<typeof getResilience>>,
+  space: Awaited<ReturnType<typeof getSpaceWeather>>,
+  youLine: string | null,
 ): TapePayload {
-  return {
+  const hazards = ground.data.items.slice(0, HOUSE_LIST_CAP);
+  const wires = news.data.items.slice(0, HOUSE_LIST_CAP);
+  const sw = space.data;
+  const payload: TapePayload = {
     version: 1,
     odds: {
-      status: odds.status,
+      status: sourceStatus(odds.status),
       source: odds.source,
       asOf: odds.asOf,
       shown: Math.min(odds.data.length, 6),
@@ -250,7 +304,7 @@ function boardPayload(
       })),
     },
     news: {
-      status: news.status,
+      status: sourceStatus(news.status),
       source: news.source,
       asOf: news.asOf,
       overflow: news.data.overflow,
@@ -262,7 +316,7 @@ function boardPayload(
       })),
     },
     markets: {
-      status: markets.status,
+      status: sourceStatus(markets.status),
       source: markets.source,
       asOf: markets.asOf,
       rows: markets.data.map((q) => ({
@@ -272,16 +326,87 @@ function boardPayload(
         change24hPct: q.change24hPct,
       })),
     },
+    situation: {
+      ground: {
+        status: sourceStatus(ground.status),
+        source: ground.source,
+        asOf: ground.asOf,
+        failedSources: ground.data.failedSources,
+        counts: ground.data.counts,
+        omitted: Math.max(0, ground.data.items.length - hazards.length),
+        rows: hazards.map((item) => ({
+          id: item.id,
+          kind: item.kind,
+          source: item.source,
+          title: item.title,
+          severityLabel: item.severityLabel,
+          place: item.place,
+          time: item.time,
+          link: item.link.startsWith('https://') ? item.link : null,
+          scope: item.scope,
+        })),
+      },
+      space: {
+        status: sourceStatus(space.status),
+        source: space.source,
+        asOf: space.asOf,
+        reading: {
+          radio: sw.radio,
+          solar: sw.solar,
+          geomagnetic: sw.geomagnetic,
+          radioText: sw.radioText,
+          solarText: sw.solarText,
+          geomagneticText: sw.geomagneticText,
+          forecastGeomagnetic: sw.forecastGeomagnetic,
+          forecastText: sw.forecastText,
+          forecastDate: sw.forecastDate,
+          kp: sw.kp,
+          kpTime: sw.kpTime,
+          alertCode: sw.alertCode,
+          alertIssued: sw.alertIssued,
+          alertLine: sw.alertLine,
+        },
+      },
+      wires: {
+        status: sourceStatus(news.status),
+        source: news.source,
+        asOf: news.asOf,
+        overflow: news.data.overflow,
+        failedSources: news.data.failedSources,
+        omitted: Math.max(0, news.data.items.length - wires.length),
+        rows: wires.map((item) => ({
+          title: item.title,
+          source: item.source,
+          publishedAt: item.publishedAt,
+          link: item.link.startsWith('https://') ? item.link : null,
+        })),
+      },
+    },
+    cave: { attached: false },
   };
+  if (youLine) payload.you = { line: youLine };
+  return payload;
 }
 
-export async function pinBoard(): Promise<LedgerActionResult> {
+export async function pinBoard(youInput?: string): Promise<LedgerActionResult> {
   const actor = await requireUser();
   if (!actor) return fail('Not signed in, or write rate limit hit — wait a minute.');
-  let payload: TapePayload;
+  const you = takeYouLine(youInput);
+  if ('error' in you) return fail(you.error);
+  let payload: TapePayload & { situation: NonNullable<TapePayload['situation']> };
   try {
-    const [odds, news, markets] = await Promise.all([getOdds(), getNews(), getMarkets()]);
-    payload = boardPayload(odds, news, markets);
+    const [odds, news, markets, ground, space] = await Promise.all([
+      getOdds(),
+      getNews(),
+      getMarkets(),
+      getResilience(),
+      getSpaceWeather(),
+    ]);
+    const read = readTapePayload(boardPayload(odds, news, markets, ground, space, you.line));
+    if (!read || read.situation === undefined || read.cave?.attached !== false) {
+      return fail('Could not read the board. Nothing was pinned.');
+    }
+    payload = { ...read, situation: read.situation };
   } catch (err) {
     console.error('pin read failed:', err);
     return fail('Could not read the board. Nothing was pinned.');
@@ -292,19 +417,20 @@ export async function pinBoard(): Promise<LedgerActionResult> {
     if (
       prior &&
       Date.now() - Date.parse(prior.pinnedAt) < 15_000 &&
-      JSON.stringify(prior.payload) === JSON.stringify(payload)
+      canonical(prior.payload) === canonical(payload)
     ) {
       return { ok: true };
     }
     const pin = await createTapePin(actor.userId, payload);
+    const situation = payload.situation;
     await addAuditEntry(
       actor.userId,
       'tape.pin',
       'tape',
-      `${pin.id} odds ${payload.odds.status} news ${payload.news.status} markets ${payload.markets.status}`,
+      `${pin.id} odds ${payload.odds.status} news ${payload.news.status} markets ${payload.markets.status} ground ${situation.ground.status} space ${situation.space.status} you ${payload.you ? 'line' : 'none'}`,
       {
         ...actor.meta,
-        summary: `Board pinned. Odds ${payload.odds.status}, news ${payload.news.status}, markets ${payload.markets.status}.`,
+        summary: `Board pinned. Source odds ${payload.odds.status}, news ${payload.news.status}, markets ${payload.markets.status}, ground ${situation.ground.status}, space ${situation.space.status}. No model reading attached. ${payload.you ? 'You line kept.' : 'No you line.'}`,
       },
     );
   } catch (err) {
