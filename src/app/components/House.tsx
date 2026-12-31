@@ -489,11 +489,6 @@ export default function House({
           </div>
         </section>
 
-        <footer className="site-colophon">
-          <p>Cave, under Nephelis. Text, tables, and one stone seal.</p>
-          <p>Clocks inside the terminal use America/Denver. The mark is a picture. The work is the type.</p>
-        </footer>
-
         <section id="enter" className="site-chapter site-seat">
           <p className="site-index">Enter</p>
           <div>
@@ -507,6 +502,92 @@ export default function House({
             )}
           </div>
         </section>
+
+        <footer className="site-footer">
+          <hr className="site-footer-rule" />
+          <div className="site-footer-main">
+            <div className="site-footer-brand">
+              <a className="site-footer-name" href="#top">
+                Cave
+              </a>
+              <p>
+                One frame. Labeled feeds. Notes that stay on this server. The
+                figures wait past the door.
+              </p>
+              <dl className="site-status" aria-label="House status">
+                <div>
+                  <dt>Seat</dt>
+                  <dd className={registrationMode === 'open' ? undefined : registrationMode === 'invite' ? 'is-you' : 'is-held'}>
+                    <i aria-hidden="true" />
+                    {registrationMode === 'closed' ? 'Closed' : registrationMode === 'invite' ? 'Invite' : 'Open'}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Trackers</dt>
+                  <dd>
+                    <i aria-hidden="true" />
+                    None
+                  </dd>
+                </div>
+                <div>
+                  <dt>Figures</dt>
+                  <dd className="is-held">
+                    <i aria-hidden="true" />
+                    Withheld
+                  </dd>
+                </div>
+                <div>
+                  <dt>Clock</dt>
+                  <dd className="is-fact">
+                    <i aria-hidden="true" />
+                    Denver
+                  </dd>
+                </div>
+              </dl>
+            </div>
+            <nav className="site-footer-cols" aria-label="Footer">
+              <div>
+                <h2>House</h2>
+                <ul>
+                  <li><a href="#instrument">Instrument</a></li>
+                  <li><a href="#tape">Tape</a></li>
+                  <li><a href="#prints">Prints</a></li>
+                  <li><a href="#desk">Desk</a></li>
+                  <li><a href="#seat">Seat</a></li>
+                  <li><a href="#refusals">Refusals</a></li>
+                  <li><a href="#enter">Enter</a></li>
+                </ul>
+              </div>
+              <div>
+                <h2>Rooms</h2>
+                <ul>
+                  <li><a href="#instrument">Now</a></li>
+                  <li><a href="#instrument">Map</a></li>
+                  <li><a href="#seat">Venture</a></li>
+                  <li><a href="#refusals">Bots</a></li>
+                  <li><a href="#tape">Tape</a></li>
+                  <li><a href="#prints">Prints</a></li>
+                  <li><a href="#desk">Desk</a></li>
+                </ul>
+              </div>
+              <div>
+                <h2>Kept out</h2>
+                <ul>
+                  <li><a href="#refusals">Ads and trackers</a></li>
+                  <li><a href="#prints">A wallet score</a></li>
+                  <li><a href="#seat">A printed price</a></li>
+                  <li><a href="#desk">A shared notebook</a></li>
+                  <li><a href="#refusals">A customer API</a></li>
+                </ul>
+              </div>
+            </nav>
+          </div>
+          <hr className="site-footer-rule" />
+          <div className="site-legal">
+            <p>© 2026 Cave, under Nephelis.</p>
+            <p>caveterminal.com</p>
+          </div>
+        </footer>
       </main>
     </div>
   );
