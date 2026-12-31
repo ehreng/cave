@@ -443,9 +443,9 @@ a.site-brand:hover, a.site-footer-name:hover { color: var(--ink); text-decoratio
 .site-hero {
   display: flex;
   flex-direction: column;
-  gap: 36px;
+  gap: 20px;
   min-height: 0;
-  padding: 7vh 0 12px;
+  padding: 3.5vh 0 8px;
 }
 .site-hero-top {
   display: grid;
@@ -483,11 +483,11 @@ a.site-brand:hover, a.site-footer-name:hover { color: var(--ink); text-decoratio
   font-weight: 450;
   line-height: 1.35;
   letter-spacing: -0.02em;
-  margin: 28px 0 16px;
+  margin: 16px 0 10px;
 }
 .site-meta { color: var(--muted); font-family: var(--text); font-size: 13px; letter-spacing: -0.011em; margin: 0; }
 .site .lane { margin-top: 28px; }
-.site .lane-band { margin-top: 0; padding: 8px 0 56px; }
+.site .lane-band { margin-top: 0; padding: 8px 0 16px; }
 .site .lane-head { color: var(--muted); border-bottom-color: var(--hair); }
 .site .lane-row { border-bottom-color: var(--hair); }
 .site .lane-detail, .site .lane-meta { color: var(--muted); }
@@ -557,11 +557,121 @@ a.site-brand:hover, a.site-footer-name:hover { color: var(--ink); text-decoratio
 .site-chapter {
   display: grid;
   grid-template-columns: 88px minmax(0, 1fr);
-  gap: 20px;
-  padding: 72px 0;
+  gap: 16px;
+  padding: 28px 0;
   border-top: 1px solid var(--hair);
   scroll-margin-top: 76px;
 }
+.site-pocket {
+  margin: 0;
+  padding: 16px 0 8px;
+  border-top: 1px solid var(--hair);
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.site-hatches {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 0 0 8px;
+}
+.site-hatch-live,
+.site-hatches > .site-hatch:last-child { grid-column: 1 / -1; }
+.site-hatch {
+  border: 1px solid var(--line);
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--paper), inset 0 0 0 2px var(--hair);
+  scroll-margin-top: 76px;
+}
+.site-hatch[open] { background: var(--bone); }
+.site-hatch summary {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  grid-template-areas: "idx name state" "idx job state" "idx spec spec";
+  column-gap: 10px;
+  row-gap: 1px;
+  align-items: center;
+  padding: 8px 10px;
+  cursor: pointer;
+  list-style: none;
+  background: var(--paper);
+}
+.site-hatch[open] summary { border-bottom: 1px solid var(--hair); }
+.site-hatch summary::-webkit-details-marker { display: none; }
+.site-hatch-index {
+  grid-area: idx;
+  align-self: start;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  background: var(--bone);
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0;
+  color: var(--skin);
+}
+.site-hatch-name {
+  grid-area: name;
+  font-family: var(--display);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  font-size: 18px;
+  color: var(--ink);
+}
+.site-hatch-job {
+  grid-area: job;
+  color: var(--muted);
+  font-size: 13px;
+  letter-spacing: -0.011em;
+}
+.site-hatch-spec {
+  grid-area: spec;
+  margin-top: 3px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.site-hatch .is-shut,
+.site-hatch .is-open {
+  grid-area: state;
+  justify-self: end;
+  align-self: start;
+  margin-top: 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.site-hatch .is-shut::before,
+.site-hatch .is-open::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  background: var(--faint);
+  vertical-align: 1px;
+}
+.site-hatch .is-open { display: none; }
+.site-hatch[open] .is-shut { display: none; }
+.site-hatch[open] .is-open { display: inline; color: var(--skin); }
+.site-hatch[open] .is-open::before { background: var(--skin); }
+.site-hatch-body { padding: 12px 14px 14px; }
+.site-live-frame {
+  margin-top: 12px;
+  background: #141812;
+  aspect-ratio: 16 / 9;
+}
+.site-live-frame:empty { display: none; }
+.site-live-frame iframe { width: 100%; height: 100%; border: 0; display: block; }
 .site-index {
   margin: 10px 0 0;
   color: var(--skin);
@@ -577,12 +687,18 @@ a.site-brand:hover, a.site-footer-name:hover { color: var(--ink); text-decoratio
   line-height: 1.05;
   letter-spacing: -0.035em;
 }
+.site .site-hatch h2 {
+  font-size: clamp(22px, 2.4vw, 30px);
+  line-height: 1.1;
+  margin: 0 0 10px;
+}
+.site .site-hatch-body p { max-width: 42rem; margin: 0 0 12px; }
 .site-chapter p { max-width: 42rem; margin: 0 0 14px; }
 .site-note { color: var(--muted); font-family: var(--text); font-size: 14px; letter-spacing: -0.011em; max-width: 42rem; }
 .site-board {
   display: grid;
   gap: 8px;
-  margin: 28px 0 16px;
+  margin: 16px 0 12px;
   grid-template-columns: minmax(0, 1.5fr) minmax(0, 0.9fr);
   grid-template-areas:
     "odds odds"
@@ -591,8 +707,8 @@ a.site-brand:hover, a.site-footer-name:hover { color: var(--ink); text-decoratio
 }
 .site-slot {
   border: 1px solid var(--hair);
-  padding: 14px 14px 12px;
-  min-height: 148px;
+  padding: 10px 12px;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -649,8 +765,8 @@ a.site-brand:hover, a.site-footer-name:hover { color: var(--ink); text-decoratio
 }
 .site-cards li {
   border: 1px solid var(--hair);
-  padding: 12px;
-  min-height: 104px;
+  padding: 10px 12px;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -814,6 +930,8 @@ a.site-brand:hover, a.site-footer-name:hover { color: var(--ink); text-decoratio
     grid-row: auto;
     justify-self: start;
   }
+  .site-hatches { grid-template-columns: minmax(0, 1fr); }
+  .site-hatch { scroll-margin-top: 148px; }
   .site-footer-main, .site-footer-cols { grid-template-columns: minmax(0, 1fr); }
   .site-legal { display: grid; }
   .site-enter { flex: none; }
@@ -827,7 +945,7 @@ a.site-brand:hover, a.site-footer-name:hover { color: var(--ink); text-decoratio
   }
 }
 @media print {
-  .site-bar, .site-mark button, .site-skip { display: none; }
+  .site-bar, .site-mark button, .site-skip, .site-live-frame { display: none; }
   .site, .site-hero { min-height: 0; }
   .site { background: #fff; color: #111; }
   .site a, .site h1, .site h2 { color: #111; }

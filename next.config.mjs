@@ -1,9 +1,10 @@
 const isProd = process.env.NODE_ENV === 'production';
 
 // Next.js injects inline bootstrap scripts/styles, so script-src/style-src
-// need 'unsafe-inline' without a nonce pipeline. Everything else is locked
-// to same-origin: no trackers, no third-party anything. Dev additionally
-// needs 'unsafe-eval' for React Refresh / Turbopack HMR.
+// need 'unsafe-inline' without a nonce pipeline. Dev additionally needs
+// 'unsafe-eval' for React Refresh / Turbopack HMR. The one outside frame is
+// the live hatch: youtube-nocookie, added by our script only after it opens.
+// No third-party script, font, image, or connect host.
 const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isProd ? '' : " 'unsafe-eval'"}`,
@@ -11,6 +12,7 @@ const csp = [
   "img-src 'self' data:",
   "font-src 'self' data:",
   "connect-src 'self'",
+  "frame-src https://www.youtube-nocookie.com",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",

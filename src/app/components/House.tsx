@@ -1,4 +1,5 @@
 import type { RegistrationMode } from '@/lib/auth';
+import Script from 'next/script';
 import Aperture from './Aperture';
 import AuthPanel from './AuthPanel';
 import LaneList from './LaneList';
@@ -11,12 +12,20 @@ import Link from 'next/link';
 
 const NAV = [
   ['instrument', 'Instrument'],
+  ['live', 'Live'],
   ['tape', 'Tape'],
   ['prints', 'Prints'],
   ['desk', 'Desk'],
   ['seat', 'Seat'],
   ['refusals', 'Refusals'],
 ] as const;
+
+/**
+ * Sky News, “Watch Sky News live”. The channel live_stream slot told the
+ * player the video was unavailable. This id is the embed YouTube publishes
+ * for that stream. The hatch script is the only thing that may load it.
+ */
+const SKY_LIVE = '53SxFKpbKDE';
 
 const ROOMS = [
   {
@@ -186,7 +195,7 @@ export default function House({
               notes that do not leave the house.
             </p>
             <p className="site-meta">
-              caveterminal.com · passkey · zero ads · zero third-party scripts · text first
+              caveterminal.com · passkey · zero ads · live hatch stays shut · text first
             </p>
           </div>
           <Aperture />
@@ -284,9 +293,41 @@ export default function House({
           </div>
         </section>
 
-        <section id="tape" className="site-chapter">
-          <p className="site-index">02</p>
-          <div>
+        <p className="site-pocket">02–07 · stored on the face</p>
+        <div className="site-hatches">
+        <details id="live" className="site-hatch site-hatch-live">
+          <summary>
+            <span className="site-hatch-index">02</span>
+            <span className="site-hatch-name">Live wire</span>
+            <span className="site-hatch-job">Sky News, English, all day</span>
+            <span className="site-hatch-spec">English · all day · frame on open</span>
+            <span className="is-shut">Shut</span>
+            <span className="is-open">Open</span>
+          </summary>
+          <div className="site-hatch-body">
+            <h2>The picture stays in the hatch.</h2>
+            <p>
+              Sky News, through YouTube&apos;s privacy-enhanced player. The
+              hatch is shut, so this page does not fetch it. Opening the hatch
+              is the request. Closing it drops the frame.
+            </p>
+            <p className="site-note">
+              If Sky is dark, the player says so. No other broadcaster is loaded.
+            </p>
+            <div className="site-live-frame" />
+          </div>
+        </details>
+
+        <details id="tape" className="site-hatch">
+          <summary>
+            <span className="site-hatch-index">03</span>
+            <span className="site-hatch-name">Tape</span>
+            <span className="site-hatch-job">A dated copy of the board</span>
+            <span className="site-hatch-spec">Append-only · 400 pins</span>
+            <span className="is-shut">Shut</span>
+            <span className="is-open">Open</span>
+          </summary>
+          <div className="site-hatch-body">
             <h2>A tape of the board you actually had.</h2>
             <p>
               Feeds move and then they are gone. Tape is the dated copy. You
@@ -329,11 +370,18 @@ export default function House({
             </table>
             <p className="site-note">This page has no specimen pin. A blank tape says it is blank.</p>
           </div>
-        </section>
+        </details>
 
-        <section id="prints" className="site-chapter">
-          <p className="site-index">03</p>
-          <div>
+        <details id="prints" className="site-hatch">
+          <summary>
+            <span className="site-hatch-index">04</span>
+            <span className="site-hatch-name">Prints</span>
+            <span className="site-hatch-job">Size, not a score</span>
+            <span className="site-hatch-spec">500 rows · no score</span>
+            <span className="is-shut">Shut</span>
+            <span className="is-open">Open</span>
+          </summary>
+          <div className="site-hatch-body">
             <h2>Size, not a score.</h2>
             <p>
               A wallet print is a row you type because you saw it. Label, market,
@@ -374,11 +422,18 @@ export default function House({
               </tbody>
             </table>
           </div>
-        </section>
+        </details>
 
-        <section id="desk" className="site-chapter">
-          <p className="site-index">04</p>
-          <div>
+        <details id="desk" className="site-hatch">
+          <summary>
+            <span className="site-hatch-index">05</span>
+            <span className="site-hatch-name">Desk</span>
+            <span className="site-hatch-job">Notes that stay on this server</span>
+            <span className="site-hatch-spec">200 notes · this server</span>
+            <span className="is-shut">Shut</span>
+            <span className="is-open">Open</span>
+          </summary>
+          <div className="site-hatch-body">
             <h2>Notes that stay here.</h2>
             <p>
               A case note is a title and a body on Cave’s server, tied to your
@@ -401,11 +456,18 @@ export default function House({
               </div>
             </dl>
           </div>
-        </section>
+        </details>
 
-        <section id="seat" className="site-chapter">
-          <p className="site-index">05</p>
-          <div>
+        <details id="seat" className="site-hatch">
+          <summary>
+            <span className="site-hatch-index">06</span>
+            <span className="site-hatch-name">Seat</span>
+            <span className="site-hatch-job">One passkey. Personal use.</span>
+            <span className="site-hatch-spec">One passkey · no recovery</span>
+            <span className="is-shut">Shut</span>
+            <span className="is-open">Open</span>
+          </summary>
+          <div className="site-hatch-body">
             <h2>One seat. Personal use.</h2>
             <p>
               A passkey opens Cave. User verification stays required. There is
@@ -438,17 +500,24 @@ export default function House({
               terminal says so wherever it appears.
             </p>
           </div>
-        </section>
+        </details>
 
-        <section id="refusals" className="site-chapter">
-          <p className="site-index">06</p>
-          <div>
+        <details id="refusals" className="site-hatch">
+          <summary>
+            <span className="site-hatch-index">07</span>
+            <span className="site-hatch-name">Refusals</span>
+            <span className="site-hatch-job">A short list of no</span>
+            <span className="site-hatch-spec">Eight held</span>
+            <span className="is-shut">Shut</span>
+            <span className="is-open">Open</span>
+          </summary>
+          <div className="site-hatch-body">
             <h2>The house keeps a short list of no.</h2>
             <ul className="site-refusals">
               <li>
                 <strong>Ads and trackers</strong>
                 <span className="lane-mark" data-status="HELD">HELD</span>
-                <span>No third-party scripts. The browser talks to Cave.</span>
+                <span>No ad script on the page. The live hatch is the one outside frame, and it stays shut until you open it.</span>
               </li>
               <li>
                 <strong>Publisher pictures</strong>
@@ -487,7 +556,8 @@ export default function House({
               </li>
             </ul>
           </div>
-        </section>
+        </details>
+        </div>
 
         <section id="enter" className="site-chapter site-seat">
           <p className="site-index">Enter</p>
@@ -530,6 +600,13 @@ export default function House({
                   </dd>
                 </div>
                 <div>
+                  <dt>Live</dt>
+                  <dd className="is-held">
+                    <i aria-hidden="true" />
+                    On open
+                  </dd>
+                </div>
+                <div>
                   <dt>Figures</dt>
                   <dd className="is-held">
                     <i aria-hidden="true" />
@@ -550,6 +627,7 @@ export default function House({
                 <h2>House</h2>
                 <ul>
                   <li><a href="#instrument">Instrument</a></li>
+                  <li><a href="#live">Live</a></li>
                   <li><a href="#tape">Tape</a></li>
                   <li><a href="#prints">Prints</a></li>
                   <li><a href="#desk">Desk</a></li>
@@ -589,6 +667,40 @@ export default function House({
           </div>
         </footer>
       </main>
+      <Script id="cave-hatches" strategy="afterInteractive">
+        {`(function () {
+          var video = ${JSON.stringify(SKY_LIVE)};
+          var hatch = document.querySelector("details.site-hatch-live");
+          if (hatch) {
+            var mount = function () {
+              var frame = hatch.querySelector(".site-live-frame");
+              if (!frame) return;
+              if (hatch.open) {
+                if (!frame.querySelector("iframe")) {
+                  var iframe = document.createElement("iframe");
+                  iframe.src = "https://www.youtube-nocookie.com/embed/" + video + "?autoplay=1&mute=1&rel=0&playsinline=1";
+                  iframe.title = "Sky News live";
+                  iframe.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
+                  iframe.referrerPolicy = "strict-origin-when-cross-origin";
+                  iframe.setAttribute("allowfullscreen", "");
+                  frame.appendChild(iframe);
+                }
+              } else {
+                frame.replaceChildren();
+              }
+            };
+            hatch.addEventListener("toggle", mount);
+          }
+          var openHash = function () {
+            var id = location.hash.replace("#", "");
+            if (!id) return;
+            var el = document.getElementById(id);
+            if (el && el.tagName === "DETAILS") el.open = true;
+          };
+          openHash();
+          window.addEventListener("hashchange", openHash);
+        })();`}
+      </Script>
     </div>
   );
 }
