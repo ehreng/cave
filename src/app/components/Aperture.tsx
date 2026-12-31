@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { SEAL_SRC } from './sealMark';
 
 /**
  * The house mark. The still is the default. The clip loads only after
@@ -11,6 +12,7 @@ export default function Aperture() {
   const [ready, setReady] = useState(false);
   const [reduce, setReduce] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const [ringMissing, setRingMissing] = useState(false);
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -27,7 +29,7 @@ export default function Aperture() {
         <video
           className="site-mark-media"
           src="/mark/aperture.mp4"
-          poster="/mark/seal.jpg"
+          poster={SEAL_SRC}
           width={960}
           height={960}
           autoPlay
@@ -36,11 +38,15 @@ export default function Aperture() {
           controls
           preload="none"
           onEnded={() => setPlaying(false)}
+          onError={() => {
+            setPlaying(false);
+            setRingMissing(true);
+          }}
         />
       ) : (
         <img
           className="site-mark-media"
-          src="/mark/seal.jpg"
+          src={SEAL_SRC}
           width={960}
           height={960}
           alt="A round basalt seal on black, with a vertical aperture and a bone-colored ring."
@@ -48,11 +54,12 @@ export default function Aperture() {
       )}
       <figcaption>
         <span>The mark. Decoration only.</span>
-        {ready && !reduce && !playing && (
+        {ready && !reduce && !playing && !ringMissing && (
           <button type="button" onClick={() => setPlaying(true)}>
             Run the ring
           </button>
         )}
+        {ready && ringMissing && <span>The ring is not on this server. The seal stays still.</span>}
         {ready && reduce && <span>Motion is off. The seal stays still.</span>}
       </figcaption>
     </figure>
