@@ -1,8 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { cookies } from 'next/headers';
 import './globals.css';
-import './house-fonts.css';
-import { parseLang } from './components/houseCopy';
+import { langDir, parseLang, parseScheme, parseSize, parseView } from './components/houseCopy';
 
 export const metadata: Metadata = {
   title: 'Cave',
@@ -18,8 +17,11 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const jar = await cookies();
   const lang = parseLang(jar.get('cave_lang')?.value);
+  const scheme = parseScheme(jar.get('cave_scheme')?.value);
+  const size = parseSize(jar.get('cave_size')?.value);
+  const view = parseView(jar.get('cave_view')?.value);
   return (
-    <html lang={lang}>
+    <html lang={lang} dir={langDir(lang)} data-scheme={scheme} data-size={size} data-view={view}>
       <body>{children}</body>
     </html>
   );

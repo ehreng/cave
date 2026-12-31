@@ -3,7 +3,7 @@ import { HOUSE_LIST_CAP, type FeedResult, type NewsData, type ResilienceData, ty
 import Script from 'next/script';
 import AuthPanel from './AuthPanel';
 import { denver } from './denver';
-import { COPY, gateLine, type Lang, type Scheme } from './houseCopy';
+import { COPY, gateLine, langDir, type Lang, type Scheme, type Size, type View } from './houseCopy';
 import Prefs from './Prefs';
 import ProvenanceBadge from './ProvenanceBadge';
 
@@ -20,6 +20,8 @@ export default function House({
   signedIn,
   scheme,
   lang,
+  size,
+  view,
   ground,
   space,
   wires,
@@ -28,6 +30,8 @@ export default function House({
   signedIn: boolean;
   scheme: Scheme;
   lang: Lang;
+  size: Size;
+  view: View;
   ground: FeedResult<ResilienceData>;
   space: FeedResult<SpaceWeatherData>;
   wires: FeedResult<NewsData>;
@@ -38,7 +42,7 @@ export default function House({
   const headlines = wires.data.items.slice(0, HOUSE_LIST_CAP);
 
   return (
-    <div className="site" data-scheme={scheme} lang={lang}>
+    <div className="site" data-scheme={scheme} data-size={size} data-view={view} lang={lang} dir={langDir(lang)}>
       <a className="site-skip" href="#seat">
         {copy.skip}
       </a>
@@ -49,7 +53,7 @@ export default function House({
         <details className="site-drop" id="menu">
           <summary>{copy.menu}</summary>
           <div className="site-drop-panel">
-            <Prefs scheme={scheme} lang={lang} copy={copy} />
+            <Prefs scheme={scheme} lang={lang} size={size} view={view} copy={copy} />
             <details className="site-sub" id="limits">
               <summary>{copy.limits}</summary>
               <ul>

@@ -1,13 +1,16 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
+import { cookies } from 'next/headers';
 import CommandPalette from './CommandPalette';
 import DashboardActions from './DashboardActions';
+import Prefs from './Prefs';
+import { COPY, parseLang, parseScheme, parseSize, parseView } from './houseCopy';
 import { getMarkets, getNews, getOdds } from '@/lib/feeds';
 
 /**
  * Terminal chrome shared by all four tabs — compact, no wasted vertical
  * space. Server component: header (brand, real nav links, feed status,
- * command palette), one-line sec-readout, page content,
+ * command palette), a small side readout, page content,
  * DashboardActions dock at the bottom.
  *
  * Status semantics match the NOW tab: LIVE when odds+news+markets are all
@@ -48,7 +51,7 @@ export async function headerStatusFromFeeds(): Promise<TerminalStatus> {
   return liveCount === 3 ? 'LIVE' : anyData ? 'DEGRADED' : 'OFFLINE';
 }
 
-export default function TerminalChrome({
+export default async function TerminalChrome({
   active,
   username,
   passkeyCount,
@@ -68,11 +71,18 @@ export default function TerminalChrome({
     `signed in as ${username} · ${passkeyCount} passkey${passkeyCount === 1 ? '' : 's'}`,
     `feeds ${status} (odds · news · markets)`,
   ];
+  const jar = await cookies();
+  const lang = parseLang(jar.get('cave_lang')?.value);
+  const copy = COPY[lang];
+  const scheme = parseScheme(jar.get('cave_scheme')?.value);
+  const size = parseSize(jar.get('cave_size')?.value);
+  const view = parseView(jar.get('cave_view')?.value);
+  const authLine = `${copy.authPrivate} · ${copy.authTrackers} · ${copy.authTokens} · ${copy.authSigned} ${username} · ${passkeyCount} ${passkeyCount === 1 ? copy.authPasskeyOne : copy.authPasskeyMany}`;
 
   return (
     <main className="term tc-shell">
       <header className="term-top tc-top">
-        <div className="term-brand tc-brand">CAVE</div>
+        <div className="term-brand tc-brand">Cave</div>
         <nav className="term-tabs tc-nav" aria-label="Terminal tabs">
           {NAV.map((item) =>
             item.tab === active ? (
@@ -91,23 +101,29 @@ export default function TerminalChrome({
             ),
           )}
         </nav>
-        <span
-          className={`term-live tc-status tc-status-${status.toLowerCase()}${
-            status === 'LIVE' ? ' ok' : ''
-          }`}
-          role="status"
-          aria-label={`Feed status ${status}`}
-          title="Odds · news · markets feed status"
-        >
-          {status}
-        </span>
-        <CommandPalette postureLines={posture} />
+        <div className="term-side">
+          <p className="sec-readout tc-sec-readout" title={authLine}>
+            {authLine}
+          </p>
+          <details className="site-drop" id="term-menu">
+            <summary>{copy.menu}</summary>
+            <div className="site-drop-panel">
+              <Prefs scheme={scheme} lang={lang} size={size} view={view} copy={copy} />
+            </div>
+          </details>
+          <span
+            className={`term-live tc-status tc-status-${status.toLowerCase()}${
+              status === 'LIVE' ? ' ok' : ''
+            }`}
+            role="status"
+            aria-label={`Feed status ${status}`}
+            title="Odds · news · markets feed status"
+          >
+            {status}
+          </span>
+          <CommandPalette postureLines={posture} />
+        </div>
       </header>
-      <div className="sec-readout tc-sec-readout">
-        Private Auth · Zero 3rd-Party Trackers · Token Hygiene · signed in
-        as {username} · {passkeyCount} passkey
-        {passkeyCount === 1 ? '' : 's'} registered
-      </div>
       <div className="tc-main">{children}</div>
       <footer className="tc-footer">
         <DashboardActions />
