@@ -6,16 +6,15 @@ import LaneList from '@/app/components/LaneList';
 import ProvenanceBadge from '@/app/components/ProvenanceBadge';
 import { getSession } from '@/lib/auth';
 import { getCredentialsForUser, getUserById } from '@/lib/store';
+import { readChorus } from './chorus';
 
 export const dynamic = 'force-dynamic';
 
 /**
- * BOTS tab — honest registry of planned automation. Nothing here is
- * connected: every bot is OFFLINE, there is no activity feed, and no
- * run counts, timestamps, or outputs are shown because none exist
- * (AGENTS.md rule 1: no fake data). A bot flips from OFFLINE only when
- * it has a server-only API key, a budget cap, MODEL labeling on its
- * output, and audit logging — see the Grok lane spec below.
+ * BOTS tab. The four model lanes stay OFFLINE until a server-only key,
+ * a budget cap, MODEL labeling, and an audit log exist together.
+ * The chorus is separate: local ping files, no model call. It renders
+ * only when CAVE_CHORUS_DIR points at a directory on this server.
  */
 
 const BOTS: { name: string; job: string; needs: string }[] = [
@@ -51,6 +50,10 @@ export default async function BotsPage() {
     getCredentialsForUser(user.id),
     headerStatusFromFeeds(),
   ]);
+  const chorus = readChorus(process.env.CAVE_CHORUS_DIR);
+  const chorusLine = !chorus.configured
+    ? 'chorus: not on this server'
+    : `chorus: ${chorus.fresh} of ${chorus.items.length} fresh — no model call`;
 
   return (
     <TerminalChrome
@@ -61,10 +64,75 @@ export default async function BotsPage() {
       postureLines={[
         `signed in as ${user.username} · ${credentials.length} passkey${credentials.length === 1 ? '' : 's'}`,
         `feeds ${status} (odds · news · markets)`,
-        `bots: 0 of ${BOTS.length} connected — all OFFLINE`,
+        `model lanes: 0 of ${BOTS.length} connected — all OFFLINE`,
+        chorusLine,
         'Grok lane not connected — no API key configured',
       ]}
     >
+      <section className="panel tc-bots" aria-label="Chorus">
+        <h2>
+          CHORUS{' '}
+          <ProvenanceBadge
+            status={
+              !chorus.configured
+                ? 'OFFLINE'
+                : chorus.fresh > 0
+                  ? 'LIVE'
+                  : chorus.items.length > 0
+                    ? 'STALE'
+                    : 'OFFLINE'
+            }
+            asOf={chorus.asOf}
+            source={chorus.configured ? 'local ping files' : undefined}
+          />
+        </h2>
+        <p className="meta">
+          {chorus.configured
+            ? 'Each row is a status file on this server. A fresh ping is under 25 minutes old. The timer checks loopback ports and does not call a model.'
+            : 'No chorus directory is configured on this server. Nothing was inferred.'}
+        </p>
+        <LaneList
+          label="Pings"
+          count={
+            chorus.configured
+              ? `${chorus.fresh} of ${chorus.items.length} fresh`
+              : '0 of 0 on this server'
+          }
+          items={
+            chorus.configured
+              ? chorus.items
+              : [
+                  {
+                    name: 'Chorus',
+                    detail: 'The ledger is not on this server.',
+                    status: 'OFFLINE',
+                    meta: 'CAVE_CHORUS_DIR unset',
+                  },
+                ]
+          }
+        />
+        <LaneList
+          label="Shared work"
+          count={
+            chorus.work.length === 0
+              ? 'empty'
+              : `${chorus.work.length} open`
+          }
+          items={
+            chorus.work.length > 0
+              ? chorus.work
+              : [
+                  {
+                    name: 'Queue',
+                    detail: 'No shared task is waiting.',
+                    status: 'EMPTY',
+                    meta: 'offer, take, done',
+                  },
+                ]
+          }
+        />
+      </section>
+
       <section className="panel tc-bots" aria-label="Bot registry">
         <h2>
           BOTS <ProvenanceBadge status="OFFLINE" />
