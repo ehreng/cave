@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import TerminalChrome, { headerStatusFromFeeds } from '@/app/components/TerminalChrome';
 import ProvenanceBadge from '@/app/components/ProvenanceBadge';
+import LaneList from '@/app/components/LaneList';
 import { PinControl } from '@/app/components/LedgerForms';
 import { denver } from '@/app/components/denver';
 import { getSession } from '@/lib/auth';
@@ -48,7 +49,18 @@ export default async function TapePage() {
         </p>
         <PinControl />
         {pins.length === 0 ? (
-          <p className="meta">The tape is empty. Nothing has been pinned.</p>
+          <LaneList
+            label="Pins"
+            count={`0 of ${TAPE_CAP}`}
+            items={[
+              {
+                name: 'PIN',
+                detail: 'Nothing has been pinned.',
+                status: 'EMPTY',
+                meta: 'A pin copies the board Cave had. It is not edited afterward.',
+              },
+            ]}
+          />
         ) : (
           <ol className="vm-list">
             {pins.map((pin) => (

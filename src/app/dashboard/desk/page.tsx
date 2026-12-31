@@ -1,9 +1,10 @@
 import { redirect } from 'next/navigation';
 import TerminalChrome, { headerStatusFromFeeds } from '@/app/components/TerminalChrome';
+import LaneList from '@/app/components/LaneList';
 import { DeleteNote, NoteComposer } from '@/app/components/LedgerForms';
 import { denver } from '@/app/components/denver';
 import { getSession } from '@/lib/auth';
-import { listNotes } from '@/lib/ledger';
+import { listNotes, NOTE_CAP } from '@/lib/ledger';
 import { getCredentialsForUser, getUserById } from '@/lib/store';
 
 export const dynamic = 'force-dynamic';
@@ -39,7 +40,18 @@ export default async function DeskPage() {
         </p>
         <NoteComposer />
         {notes.length === 0 ? (
-          <p className="meta">This desk is empty.</p>
+          <LaneList
+            label="Notes"
+            count={`0 of ${NOTE_CAP}`}
+            items={[
+              {
+                name: 'NOTE',
+                detail: 'No case note is stored for this passkey.',
+                status: 'EMPTY',
+                meta: 'Empty is an acceptable state. The next one is yours.',
+              },
+            ]}
+          />
         ) : (
           <ul className="vm-list">
             {notes.map((note) => (

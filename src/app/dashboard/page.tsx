@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import LaneList from '../components/LaneList';
 import ProvenanceBadge from '../components/ProvenanceBadge';
 import ResilienceRail from '../components/ResilienceRail';
 import MapPanel from '../components/MapPanel';
@@ -55,6 +56,18 @@ const deltaCls = (n: number | null) =>
  * older than the feed's own cache TTL — the value may still be shown,
  * but it is labeled, never passed off as fresh.
  */
+function laneMeta(asOfIso: string | null): string {
+  if (!asOfIso) return 'as_of —';
+  const ageMs = Date.now() - Date.parse(asOfIso);
+  const age =
+    ageMs < 60_000
+      ? `${Math.max(0, Math.round(ageMs / 1000))}s`
+      : ageMs < 3_600_000
+        ? `${Math.round(ageMs / 60_000)}m`
+        : `${(ageMs / 3_600_000).toFixed(1)}h`;
+  return `as_of ${fmtClock(asOfIso)} · age ${age}`;
+}
+
 function ageTag(asOfIso: string | null, ttlSeconds: number): string {
   if (!asOfIso) return 'as_of —';
   const ageMs = Date.now() - Date.parse(asOfIso);
@@ -167,6 +180,17 @@ export default async function Dashboard() {
     (i) => `${i.label} ${i.text}${i.age ? ` · ${i.age}` : ''}`,
   );
 
+  const lanes = [
+    { name: 'ODDS', detail: odds.source, status: odds.status, meta: laneMeta(odds.asOf), href: '#panel-odds', action: 'Open' },
+    { name: 'NEWS', detail: news.source, status: news.status, meta: laneMeta(news.asOf), href: '#panel-news', action: 'Open' },
+    { name: 'RAIL', detail: resilience.source, status: resilience.status, meta: laneMeta(resilience.asOf), href: '#panel-rail', action: 'Open' },
+    { name: 'SPOTS', detail: quotes.source, status: quotes.status, meta: laneMeta(quotes.asOf), href: '#panel-book', action: 'Open' },
+    { name: 'CURVE', detail: yields.source, status: yields.status, meta: laneMeta(yields.asOf), href: '#panel-book', action: 'Open' },
+    { name: 'MODEL', detail: divergences.source, status: divergences.status, meta: laneMeta(divergences.asOf), href: '#panel-book', action: 'Open' },
+  ];
+  const windowed = lanes.filter((lane) => lane.status !== 'MODEL');
+  const fresh = windowed.filter((lane) => lane.status === 'LIVE' || lane.status === 'CACHED').length;
+
   return (
     <TerminalChrome active="now" username={user.username} passkeyCount={credentials.length}
       status={headerStatus} postureLines={postureLines}>
@@ -187,6 +211,12 @@ export default async function Dashboard() {
           );
         })}
       </div>
+
+      <LaneList
+        label="Lanes"
+        count={`${fresh} of ${windowed.length} inside their window`}
+        items={lanes}
+      />
 
       <div className="grid">
         <section className="panel area-odds" id="panel-odds">

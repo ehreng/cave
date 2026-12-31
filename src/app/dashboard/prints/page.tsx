@@ -1,9 +1,10 @@
 import { redirect } from 'next/navigation';
 import TerminalChrome, { headerStatusFromFeeds } from '@/app/components/TerminalChrome';
+import LaneList from '@/app/components/LaneList';
 import { DeletePrint, PrintComposer } from '@/app/components/LedgerForms';
 import { denver } from '@/app/components/denver';
 import { getSession } from '@/lib/auth';
-import { listPrints } from '@/lib/ledger';
+import { listPrints, PRINT_CAP } from '@/lib/ledger';
 import { getCredentialsForUser, getUserById } from '@/lib/store';
 
 export const dynamic = 'force-dynamic';
@@ -40,7 +41,18 @@ export default async function PrintsPage() {
         </p>
         <PrintComposer />
         {prints.length === 0 ? (
-          <p className="meta">No prints stored.</p>
+          <LaneList
+            label="Prints"
+            count={`0 of ${PRINT_CAP}`}
+            items={[
+              {
+                name: 'PRINT',
+                detail: 'No wallet row is stored.',
+                status: 'EMPTY',
+                meta: 'Size and time, when you type them. No score column.',
+              },
+            ]}
+          />
         ) : (
           <div className="vm-scroll">
             <table className="vm-table">

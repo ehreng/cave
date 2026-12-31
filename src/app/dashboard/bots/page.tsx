@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import TerminalChrome, {
   headerStatusFromFeeds,
 } from '@/app/components/TerminalChrome';
+import LaneList from '@/app/components/LaneList';
 import ProvenanceBadge from '@/app/components/ProvenanceBadge';
 import { getSession } from '@/lib/auth';
 import { getCredentialsForUser, getUserById } from '@/lib/store';
@@ -74,29 +75,16 @@ export default async function BotsPage() {
           environment first — bots earn their place by labeling output
           MODEL, staying inside a budget cap, and writing to the audit log.
         </p>
-        <table className="tc-bots-table">
-          <thead>
-            <tr>
-              <th scope="col">BOT</th>
-              <th scope="col">STATUS</th>
-              <th scope="col">JOB</th>
-              <th scope="col">NEEDS BEFORE IT RUNS</th>
-            </tr>
-          </thead>
-          <tbody>
-            {BOTS.map((bot) => (
-              <tr key={bot.name}>
-                <td className="tc-bots-name">{bot.name}</td>
-                <td>
-                  <span className="tag">OFFLINE</span>{' '}
-                  <span className="meta">not connected</span>
-                </td>
-                <td>{bot.job}</td>
-                <td className="meta">{bot.needs}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <LaneList
+          label="Registry"
+          count={`0 of ${BOTS.length} connected`}
+          items={BOTS.map((bot) => ({
+            name: bot.name,
+            detail: bot.job,
+            status: 'OFFLINE',
+            meta: bot.needs,
+          }))}
+        />
       </section>
 
       <section

@@ -1,6 +1,7 @@
 import type { RegistrationMode } from '@/lib/auth';
 import Aperture from './Aperture';
 import AuthPanel from './AuthPanel';
+import LaneList from './LaneList';
 import Link from 'next/link';
 
 /**
@@ -18,16 +19,124 @@ const NAV = [
 ] as const;
 
 const ROOMS = [
-  ['NOW', 'Odds, wires, spots, the curve, the rail.'],
-  ['MAP', 'Quakes and weather, labeled on the panel.'],
-  ['VENTURE', 'Thesis, watchlist, cost basis. Live mark unavailable.'],
-  ['BOTS', 'A registry. Every row is offline until a lane is actually connected.'],
-  ['TAPE', 'Pins of the board Cave had, dated, append-only.'],
-  ['PRINTS', 'Wallet rows you type. Size. No score.'],
-  ['DESK', 'Case notes that stay on this server.'],
+  {
+    name: 'NOW',
+    detail: 'Odds, wires, spots, the curve, the rail.',
+    status: 'INSIDE',
+    meta: 'Figures wait past the door.',
+    href: '#instrument',
+    action: 'Frame',
+  },
+  {
+    name: 'MAP',
+    detail: 'Quakes and weather, labeled on the panel.',
+    status: 'INSIDE',
+    meta: 'USGS and the weather service.',
+    href: '#instrument',
+    action: 'Frame',
+  },
+  {
+    name: 'VENTURE',
+    detail: 'Thesis, watchlist, cost basis.',
+    status: 'YOU WRITE',
+    meta: 'A live mark on the book is unavailable.',
+    href: '#seat',
+    action: 'Seat',
+  },
+  {
+    name: 'BOTS',
+    detail: 'A registry. Nothing runs until a lane is connected.',
+    status: 'OFFLINE',
+    meta: 'Zero connected.',
+    href: '#refusals',
+    action: 'Why',
+  },
+  {
+    name: 'TAPE',
+    detail: 'Pins of the board Cave had, dated, append-only.',
+    status: 'INSIDE',
+    meta: 'Four hundred, then the tape is full.',
+    href: '#tape',
+    action: 'Tape',
+  },
+  {
+    name: 'PRINTS',
+    detail: 'Wallet rows you type. Size. No score.',
+    status: 'YOU TYPE',
+    meta: 'Five hundred rows.',
+    href: '#prints',
+    action: 'Prints',
+  },
+  {
+    name: 'DESK',
+    detail: 'Case notes that stay on this server.',
+    status: 'YOU WRITE',
+    meta: 'Two hundred notes.',
+    href: '#desk',
+    action: 'Desk',
+  },
 ] as const;
 
-const STATUSES = ['LIVE', 'CACHED', 'MODEL', 'STALE', 'OFFLINE', 'UNAVAILABLE'] as const;
+const ASSIGNMENTS = [
+  {
+    name: 'ODDS',
+    detail: 'Polymarket Gamma · about once a minute',
+    status: 'NO FIGURE',
+    meta: 'Question, leading outcome, probability, volume. Six on the board.',
+  },
+  {
+    name: 'NEWS',
+    detail: 'BBC · NPR · Al Jazeera · about every five minutes',
+    status: 'TEXT',
+    meta: 'Headlines. Publisher images are not loaded.',
+  },
+  {
+    name: 'RAIL',
+    detail: 'USGS · NWS Utah · NWS Severe · about every five minutes',
+    status: 'LABELED',
+    meta: 'Quakes and weather alerts for the strip and the map.',
+  },
+  {
+    name: 'SPOTS',
+    detail: 'Coinbase · about once a minute',
+    status: 'NO FIGURE',
+    meta: 'BTC, ETH, and PAXG as a gold proxy.',
+  },
+  {
+    name: 'CURVE',
+    detail: 'US Treasury · about once an hour',
+    status: 'NO FIGURE',
+    meta: 'The par curve. The observation date stays beside the fetch time.',
+  },
+  {
+    name: 'FRED',
+    detail: 'FRED daily · about every six hours',
+    status: 'NO FIGURE',
+    meta: 'Brent DCOILBRENTEU, WTI DCOILWTICO, VIX VIXCLS.',
+  },
+  {
+    name: 'MODEL',
+    detail: 'Derived inside Cave, when those feeds are read',
+    status: 'MODEL',
+    meta: 'Divergences are arithmetic. They are not a print.',
+  },
+] as const;
+
+const STATUS_CARDS = [
+  ['LIVE', 'Fetched inside the last 15 seconds.'],
+  ['CACHED', 'Still inside that feed’s own time limit.'],
+  ['MODEL', 'Arithmetic inside Cave. Not a print.'],
+  ['STALE', 'Older than the feed’s limit. The time stays on it.'],
+  ['OFFLINE', 'The fetch failed. The panel says so.'],
+  ['UNAVAILABLE', 'Cave will not invent the figure.'],
+] as const;
+
+const KEYS = [
+  ['1–7', 'Rooms, when you are not typing in a field.'],
+  ['⌘K', 'Open or close the palette. Ctrl-K does the same.'],
+  ['/', 'Open the palette.'],
+  ['Esc', 'Close it.'],
+] as const;
 
 export default function House({
   registrationMode,
@@ -66,6 +175,7 @@ export default function House({
 
       <main id="top">
         <section className="site-hero">
+          <div className="site-hero-top">
           <div className="site-hero-copy">
             <p className="site-kicker">Nephelis · a private terminal</p>
             <h1>Cave</h1>
@@ -78,16 +188,15 @@ export default function House({
             <p className="site-meta">
               caveterminal.com · passkey · zero ads · zero third-party scripts · text first
             </p>
-            <ul className="site-rooms">
-              {ROOMS.map(([name, line]) => (
-                <li key={name}>
-                  <strong>{name}</strong>
-                  <span>{line}</span>
-                </li>
-              ))}
-            </ul>
           </div>
           <Aperture />
+          </div>
+          <LaneList
+            className="lane-band"
+            label="Rooms"
+            count="7 of 7 on this house"
+            items={[...ROOMS]}
+          />
         </section>
 
         <section id="instrument" className="site-chapter">
@@ -154,11 +263,19 @@ export default function House({
                 <footer>Inference stays marked</footer>
               </article>
             </div>
-            <ol className="site-vocab">
-              {STATUSES.map((status) => (
-                <li key={status}>{status}</li>
+            <LaneList
+              label="Assignments"
+              count="7 of 7 named. No figure on this page."
+              items={[...ASSIGNMENTS]}
+            />
+            <ul className="site-cards">
+              {STATUS_CARDS.map(([status, line]) => (
+                <li key={status}>
+                  <strong>{status}</strong>
+                  <span>{line}</span>
+                </li>
               ))}
-            </ol>
+            </ul>
             <p className="site-note">
               Every value inside carries one of those words, a source, and a
               time. An empty panel says it is empty. A failed fetch says
@@ -298,8 +415,16 @@ export default function House({
             <ol className="site-steps">
               <li>A username, when this instance is taking new seats.</li>
               <li>A passkey on a device you hold. Face ID, Touch ID, Windows Hello, or a key.</li>
-              <li>The terminal. Seven rooms. Keys 1 through 7 when you are not typing.</li>
+              <li>The terminal. Seven rooms.</li>
             </ol>
+            <dl className="site-keys">
+              {KEYS.map(([key, line]) => (
+                <div key={key}>
+                  <dt>{key}</dt>
+                  <dd>{line}</dd>
+                </div>
+              ))}
+            </dl>
             <p>{gate}</p>
             <p>
               There is no account recovery. After you are in, add a second
@@ -322,34 +447,42 @@ export default function House({
             <ul className="site-refusals">
               <li>
                 <strong>Ads and trackers</strong>
+                <span className="lane-mark" data-status="HELD">HELD</span>
                 <span>No third-party scripts. The browser talks to Cave.</span>
               </li>
               <li>
                 <strong>Publisher pictures</strong>
+                <span className="lane-mark" data-status="HELD">HELD</span>
                 <span>News is text. An image from a wire is an address leak we do not take.</span>
               </li>
               <li>
                 <strong>A private layout</strong>
+                <span className="lane-mark" data-status="HELD">HELD</span>
                 <span>The frame is the frame. Inferred chrome would need a model of you.</span>
               </li>
               <li>
                 <strong>A wallet grade</strong>
+                <span className="lane-mark" data-status="HELD">HELD</span>
                 <span>Prints are size and time. A score is a product we are not shipping.</span>
               </li>
               <li>
                 <strong>Flow, gamma, dark pools, congressional blotters</strong>
+                <span className="lane-mark" data-status="HELD">HELD</span>
                 <span>Not in this seat. Named here so a later page cannot imply them.</span>
               </li>
               <li>
                 <strong>A customer API</strong>
+                <span className="lane-mark" data-status="HELD">HELD</span>
                 <span>Personal use. Your export is a file, not an integration.</span>
               </li>
               <li>
                 <strong>A chatbot on the glass</strong>
+                <span className="lane-mark" data-status="HELD">HELD</span>
                 <span>The command line navigates and captures. Ask is offline until a key exists, and it says so.</span>
               </li>
               <li>
                 <strong>Dressed-up emptiness</strong>
+                <span className="lane-mark" data-status="HELD">HELD</span>
                 <span>Sample prices, sample odds, and sample headlines are not used to make a panel look alive.</span>
               </li>
             </ul>
