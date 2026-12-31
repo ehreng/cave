@@ -93,6 +93,10 @@ export default function House({
               <summary>{copy.book}</summary>
               <p>{copy.bookBody}</p>
             </details>
+            <details className="site-sub" id="sanctuary">
+              <summary>{copy.sanctuary}</summary>
+              <p>{copy.sanctuaryBody}</p>
+            </details>
           </div>
         </details>
         <details className="site-drop" id="seat">

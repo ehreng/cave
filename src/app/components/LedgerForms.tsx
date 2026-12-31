@@ -1,19 +1,29 @@
 'use client';
 
 import { useState, useTransition, type FormEvent } from 'react';
-import { pinBoard, removeNote, removePrint, saveNote, savePrint } from '@/lib/ledgerActions';
+import {
+  acceptCut,
+  holdCut,
+  pinBoard,
+  proposeCut,
+  removeNote,
+  removePrint,
+  saveNote,
+  savePrint,
+  saveSealLine,
+} from '@/lib/ledgerActions';
 
 function useLedgerAction() {
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
-  function run(work: () => Promise<{ ok: true } | { error: string }>, okText: string) {
+  function run(work: () => Promise<{ ok: true; note?: string } | { error: string }>, okText: string) {
     setMessage(null);
     startTransition(async () => {
       try {
         const result = await work();
         if ('error' in result) setMessage({ kind: 'err', text: result.error });
-        else setMessage({ kind: 'ok', text: okText });
+        else setMessage({ kind: 'ok', text: result.note ?? okText });
       } catch {
         setMessage({ kind: 'err', text: 'The write did not finish. Nothing new was confirmed.' });
       }
@@ -199,6 +209,53 @@ export function PinControl() {
       </p>
       <button type="submit" disabled={pending}>
         {pending ? 'Reading the board…' : 'Pin the board now'}
+      </button>
+      <Status message={message} />
+    </form>
+  );
+}
+
+export function CutControls({ hasPending }: { hasPending: boolean }) {
+  const { pending, message, run } = useLedgerAction();
+  return (
+    <div className="vm-form">
+      <button type="button" disabled={pending} onClick={() => run(() => proposeCut(), 'Next cut proposed.')}>
+        {pending ? 'Reading the save…' : 'Propose the next cut'}
+      </button>
+      <button type="button" disabled={pending || !hasPending} onClick={() => run(() => acceptCut(), 'Cut accepted.')}>
+        Accept
+      </button>
+      <button type="button" disabled={pending || !hasPending} onClick={() => run(() => holdCut(), 'Cut held.')}>
+        Hold
+      </button>
+      <Status message={message} />
+    </div>
+  );
+}
+
+export function SealLineComposer() {
+  const { pending, message, run } = useLedgerAction();
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const body = String(new FormData(form).get('body') ?? '');
+    run(async () => {
+      const result = await saveSealLine(body);
+      if (!('error' in result)) form.reset();
+      return result;
+    }, 'Line kept.');
+  }
+
+  return (
+    <form className="vm-form" onSubmit={onSubmit}>
+      <label className="vm-field">
+        Sanctuary line
+        <input className="vm-input" name="body" maxLength={240} autoComplete="off" disabled={pending} />
+      </label>
+      <p className="meta">Appended in this room. Not edited. Not a feed.</p>
+      <button type="submit" disabled={pending}>
+        {pending ? 'Keeping…' : 'Keep this line'}
       </button>
       <Status message={message} />
     </form>

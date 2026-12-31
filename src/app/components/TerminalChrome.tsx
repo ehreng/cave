@@ -21,7 +21,7 @@ import { getMarkets, getNews, getOdds } from '@/lib/feeds';
  * must carry the box styling .term-tabs span has today.
  */
 
-export type TerminalTab = 'now' | 'map' | 'venture' | 'bots' | 'tape' | 'prints' | 'desk';
+export type TerminalTab = 'now' | 'map' | 'venture' | 'bots' | 'tape' | 'prints' | 'desk' | 'sanctuary';
 export type TerminalStatus = 'LIVE' | 'DEGRADED' | 'OFFLINE';
 
 const NAV: { tab: TerminalTab; label: string; href: string }[] = [
@@ -32,6 +32,7 @@ const NAV: { tab: TerminalTab; label: string; href: string }[] = [
   { tab: 'tape', label: '[5] RECORD', href: '/dashboard/tape' },
   { tab: 'prints', label: '[6] ENTRIES', href: '/dashboard/prints' },
   { tab: 'desk', label: '[7] FILE', href: '/dashboard/desk' },
+  { tab: 'sanctuary', label: 'SANCTUARY', href: '/dashboard/sanctuary' },
 ];
 
 export async function headerStatusFromFeeds(): Promise<TerminalStatus> {

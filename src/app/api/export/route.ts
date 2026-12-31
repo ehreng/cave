@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { headers } from 'next/headers';
 import { getSession } from '@/lib/auth';
 import { buildExportPayload } from '@/lib/exportPayload';
-import { listNotes, listPrints, listTape } from '@/lib/ledger';
+import { listCuts, listDecisions, listNotes, listPrints, listSealLines, listTape } from '@/lib/ledger';
 import {
   addAuditEntry,
   listAudit,
@@ -43,7 +43,8 @@ export async function GET(): Promise<Response> {
         .update(JSON.stringify({ action: 'export.download', format: 'json' }))
         .digest('hex'),
     });
-    const [thesis, watchlist, positions, audit, notes, prints, tape] = await Promise.all([
+    const [thesis, watchlist, positions, audit, notes, prints, tape, cuts, decisions, sealLines] =
+      await Promise.all([
       listTheses(session.userId),
       listWatchlist(session.userId),
       listPositions(session.userId),
@@ -51,6 +52,9 @@ export async function GET(): Promise<Response> {
       listNotes(session.userId),
       listPrints(session.userId),
       listTape(session.userId),
+      listCuts(session.userId),
+      listDecisions(session.userId),
+      listSealLines(session.userId),
     ]);
 
     // Field allowlist: no auth/session/credential material can leak.
@@ -62,6 +66,9 @@ export async function GET(): Promise<Response> {
       notes,
       prints,
       tape,
+      cuts,
+      decisions,
+      sealLines,
     });
 
     return new Response(JSON.stringify(payload, null, 2), {

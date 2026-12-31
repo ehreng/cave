@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { addWatchlist, createThesis } from '@/lib/actions';
-import { pinBoard } from '@/lib/ledgerActions';
+import { acceptCut, holdCut, pinBoard, proposeCut } from '@/lib/ledgerActions';
 
 /**
  * Command palette — navigation + quick capture + filters, NOT a chatbot.
@@ -40,6 +40,9 @@ const HELP_LINES = [
   'NOW · MAP · BOOK · BOTS · RECORD · ENTRIES · FILE — switch tab (or keys 1–7 outside a field). BOOK also answers VENTURE. RECORD also answers TAPE. ENTRIES also answers PRINTS. FILE also answers DESK.',
   'POSTURE — compact status summary',
   'PIN — freeze the source feeds. PIN <line> also freezes one line you type. A pin is not edited afterward.',
+  'SANCTUARY — open the closed room. It has no browser.',
+  'NEXT — propose the next sealed cut. It is labeled MODEL and it does not deploy.',
+  'ACCEPT — open the feature on the waiting cut. HOLD leaves it closed.',
   'HOUSE — read the prospectus',
   'ADD WATCH <symbol> — add to watchlist',
   'THESIS <title> — capture a thesis',
@@ -64,6 +67,10 @@ const SUGGESTIONS = [
   'FILE',
   'DESK',
   'PIN',
+  'SANCTUARY',
+  'NEXT',
+  'ACCEPT',
+  'HOLD',
   'HOUSE',
   'ADD WATCH ',
   'THESIS ',
@@ -211,6 +218,29 @@ export default function CommandPalette({
           closePalette();
           router.push('/prospectus');
           return;
+        case 'SANCTUARY':
+          closePalette();
+          router.push('/dashboard/sanctuary');
+          return;
+        case 'NEXT':
+        case 'ACCEPT':
+        case 'HOLD': {
+          setBusy(true);
+          try {
+            const res = await (head === 'NEXT' ? proposeCut() : head === 'ACCEPT' ? acceptCut() : holdCut());
+            if ('error' in res) setResult({ kind: 'error', lines: [res.error] });
+            else {
+              setResult({ kind: 'ok', lines: [res.note ?? 'Saved.'] });
+              setValue('');
+              router.refresh();
+            }
+          } catch {
+            setResult({ kind: 'error', lines: ['Could not write the cut. Nothing was confirmed.'] });
+          } finally {
+            setBusy(false);
+          }
+          return;
+        }
         case 'PIN': {
           setBusy(true);
           try {

@@ -176,8 +176,48 @@ export interface TapePin {
   payload: TapePayload;
 }
 
+export const CUT_CAP = 40;
+export const SEAL_LINE_CAP = 100;
+
+/** A proposed cut. The text is frozen. It is not a feed. */
+export interface EvolutionCut {
+  id: string;
+  userId: string;
+  sealId: string;
+  title: string;
+  body: string;
+  createdAt: string;
+}
+
+/** A later row. It does not edit the cut. */
+export interface EvolutionDecision {
+  id: string;
+  userId: string;
+  cutId: string;
+  decision: 'accept' | 'hold';
+  createdAt: string;
+}
+
+/** A line typed in the sanctuary after that seal is accepted. Append-only. */
+export interface SealLine {
+  id: string;
+  userId: string;
+  body: string;
+  createdAt: string;
+}
+
 export class LedgerError extends Error {
-  constructor(message: 'notes-full' | 'prints-full' | 'tape-full' | 'user-not-found') {
+  constructor(
+    message:
+      | 'notes-full'
+      | 'prints-full'
+      | 'tape-full'
+      | 'cuts-full'
+      | 'lines-full'
+      | 'cut-missing'
+      | 'cut-decided'
+      | 'user-not-found',
+  ) {
     super(message);
     this.name = 'LedgerError';
   }
@@ -187,6 +227,9 @@ interface LedgerFile {
   notes: CaseNote[];
   prints: WalletPrint[];
   tape: TapePin[];
+  cuts: EvolutionCut[];
+  decisions: EvolutionDecision[];
+  sealLines: SealLine[];
 }
 
 const DATA_DIR = path.join(process.cwd(), '.data');
@@ -200,7 +243,7 @@ function withLock<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 function emptyFile(): LedgerFile {
-  return { notes: [], prints: [], tape: [] };
+  return { notes: [], prints: [], tape: [], cuts: [], decisions: [], sealLines: [] };
 }
 
 async function readFileStore(): Promise<LedgerFile> {
@@ -211,6 +254,9 @@ async function readFileStore(): Promise<LedgerFile> {
       notes: Array.isArray(parsed.notes) ? parsed.notes : [],
       prints: Array.isArray(parsed.prints) ? parsed.prints : [],
       tape: Array.isArray(parsed.tape) ? parsed.tape : [],
+      cuts: Array.isArray(parsed.cuts) ? parsed.cuts : [],
+      decisions: Array.isArray(parsed.decisions) ? parsed.decisions : [],
+      sealLines: Array.isArray(parsed.sealLines) ? parsed.sealLines : [],
     };
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return emptyFile();
@@ -272,6 +318,43 @@ CREATE TABLE IF NOT EXISTS cave_tape (
 );
 CREATE INDEX IF NOT EXISTS cave_tape_user_idx
   ON cave_tape (user_id, pinned_at DESC);
+
+CREATE TABLE IF NOT EXISTS cave_cuts (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  seal_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL,
+  CONSTRAINT cave_cuts_user_fk
+    FOREIGN KEY (user_id) REFERENCES cave_users (id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS cave_cuts_user_idx
+  ON cave_cuts (user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS cave_cut_decisions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  cut_id TEXT NOT NULL UNIQUE,
+  decision TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL,
+  CONSTRAINT cave_cut_decisions_user_fk
+    FOREIGN KEY (user_id) REFERENCES cave_users (id) ON DELETE CASCADE,
+  CONSTRAINT cave_cut_decisions_cut_fk
+    FOREIGN KEY (cut_id) REFERENCES cave_cuts (id) ON DELETE CASCADE,
+  CONSTRAINT cave_cut_decisions_check CHECK (decision IN ('accept', 'hold'))
+);
+
+CREATE TABLE IF NOT EXISTS cave_seal_lines (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  body TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL,
+  CONSTRAINT cave_seal_lines_user_fk
+    FOREIGN KEY (user_id) REFERENCES cave_users (id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS cave_seal_lines_user_idx
+  ON cave_seal_lines (user_id, created_at DESC);
 `;
 
 function sslConfig(connectionString: string): false | { rejectUnauthorized: boolean } {
@@ -974,5 +1057,280 @@ export async function createTapePin(userId: string, payload: TapePayload): Promi
     data.tape.push(pin);
     await writeFileStore(data);
     return pin;
+  });
+}
+
+function asCut(value: unknown): EvolutionCut | null {
+  if (!value || typeof value !== 'object') return null;
+  const row = value as EvolutionCut;
+  if (!row.id || !row.userId || !row.sealId || !row.title || !row.body || !row.createdAt) return null;
+  if (!Number.isFinite(Date.parse(row.createdAt))) return null;
+  return {
+    id: row.id,
+    userId: row.userId,
+    sealId: row.sealId,
+    title: row.title,
+    body: row.body,
+    createdAt: new Date(row.createdAt).toISOString(),
+  };
+}
+
+function asDecision(value: unknown): EvolutionDecision | null {
+  if (!value || typeof value !== 'object') return null;
+  const row = value as EvolutionDecision;
+  if (row.decision !== 'accept' && row.decision !== 'hold') return null;
+  if (!row.id || !row.userId || !row.cutId || !row.createdAt) return null;
+  if (!Number.isFinite(Date.parse(row.createdAt))) return null;
+  return {
+    id: row.id,
+    userId: row.userId,
+    cutId: row.cutId,
+    decision: row.decision,
+    createdAt: new Date(row.createdAt).toISOString(),
+  };
+}
+
+function asSealLine(value: unknown): SealLine | null {
+  if (!value || typeof value !== 'object') return null;
+  const row = value as SealLine;
+  if (!row.id || !row.userId || !row.body || !row.createdAt) return null;
+  if (!Number.isFinite(Date.parse(row.createdAt))) return null;
+  return {
+    id: row.id,
+    userId: row.userId,
+    body: row.body,
+    createdAt: new Date(row.createdAt).toISOString(),
+  };
+}
+
+export async function listCuts(userId: string): Promise<EvolutionCut[]> {
+  if (usePostgres()) {
+    return withPg(async (client) => {
+      const result = await client.query<{
+        id: string;
+        user_id: string;
+        seal_id: string;
+        title: string;
+        body: string;
+        created_at: Date | string;
+      }>(
+        `SELECT id, user_id, seal_id, title, body, created_at
+           FROM cave_cuts WHERE user_id = $1
+           ORDER BY created_at DESC`,
+        [userId],
+      );
+      return result.rows.flatMap((row) => {
+        const cut = asCut({
+          id: row.id,
+          userId: row.user_id,
+          sealId: row.seal_id,
+          title: row.title,
+          body: row.body,
+          createdAt: toIso(row.created_at),
+        });
+        return cut ? [cut] : [];
+      });
+    });
+  }
+  const data = await readFileStore();
+  return data.cuts
+    .flatMap((row) => {
+      const cut = asCut(row);
+      return cut && cut.userId === userId ? [cut] : [];
+    })
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function listDecisions(userId: string): Promise<EvolutionDecision[]> {
+  if (usePostgres()) {
+    return withPg(async (client) => {
+      const result = await client.query<{
+        id: string;
+        user_id: string;
+        cut_id: string;
+        decision: string;
+        created_at: Date | string;
+      }>(
+        `SELECT id, user_id, cut_id, decision, created_at
+           FROM cave_cut_decisions WHERE user_id = $1
+           ORDER BY created_at DESC`,
+        [userId],
+      );
+      return result.rows.flatMap((row) => {
+        const decision = asDecision({
+          id: row.id,
+          userId: row.user_id,
+          cutId: row.cut_id,
+          decision: row.decision,
+          createdAt: toIso(row.created_at),
+        });
+        return decision ? [decision] : [];
+      });
+    });
+  }
+  const data = await readFileStore();
+  return data.decisions
+    .flatMap((row) => {
+      const decision = asDecision(row);
+      return decision && decision.userId === userId ? [decision] : [];
+    })
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function listSealLines(userId: string): Promise<SealLine[]> {
+  if (usePostgres()) {
+    return withPg(async (client) => {
+      const result = await client.query<{
+        id: string;
+        user_id: string;
+        body: string;
+        created_at: Date | string;
+      }>(
+        `SELECT id, user_id, body, created_at
+           FROM cave_seal_lines WHERE user_id = $1
+           ORDER BY created_at DESC`,
+        [userId],
+      );
+      return result.rows.map((row) => ({
+        id: row.id,
+        userId: row.user_id,
+        body: row.body,
+        createdAt: toIso(row.created_at),
+      }));
+    });
+  }
+  const data = await readFileStore();
+  return data.sealLines
+    .flatMap((row) => {
+      const line = asSealLine(row);
+      return line && line.userId === userId ? [line] : [];
+    })
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function createCut(
+  userId: string,
+  input: { sealId: string; title: string; body: string },
+): Promise<EvolutionCut> {
+  const cut: EvolutionCut = {
+    id: randomUUID(),
+    userId,
+    sealId: input.sealId,
+    title: input.title,
+    body: input.body,
+    createdAt: new Date().toISOString(),
+  };
+  if (usePostgres()) {
+    await withPg(async (client) => {
+      const count = await client.query<{ n: string }>(
+        'SELECT count(*)::text AS n FROM cave_cuts WHERE user_id = $1',
+        [userId],
+      );
+      if (Number(count.rows[0]?.n ?? 0) >= CUT_CAP) throw new LedgerError('cuts-full');
+      try {
+        await client.query(
+          `INSERT INTO cave_cuts (id, user_id, seal_id, title, body, created_at)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [cut.id, cut.userId, cut.sealId, cut.title, cut.body, cut.createdAt],
+        );
+      } catch (err) {
+        if ((err as { code?: string }).code === '23503') throw new LedgerError('user-not-found');
+        throw err;
+      }
+    });
+    return cut;
+  }
+  return withLock(async () => {
+    const data = await readFileStore();
+    if (data.cuts.filter((row) => row.userId === userId).length >= CUT_CAP) {
+      throw new LedgerError('cuts-full');
+    }
+    data.cuts.push(cut);
+    await writeFileStore(data);
+    return cut;
+  });
+}
+
+export async function createDecision(
+  userId: string,
+  input: { cutId: string; decision: 'accept' | 'hold' },
+): Promise<EvolutionDecision> {
+  const row: EvolutionDecision = {
+    id: randomUUID(),
+    userId,
+    cutId: input.cutId,
+    decision: input.decision,
+    createdAt: new Date().toISOString(),
+  };
+  if (usePostgres()) {
+    await withPg(async (client) => {
+      const owned = await client.query(
+        'SELECT id FROM cave_cuts WHERE id = $1 AND user_id = $2',
+        [input.cutId, userId],
+      );
+      if (owned.rowCount === 0) throw new LedgerError('cut-missing');
+      try {
+        await client.query(
+          `INSERT INTO cave_cut_decisions (id, user_id, cut_id, decision, created_at)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [row.id, row.userId, row.cutId, row.decision, row.createdAt],
+        );
+      } catch (err) {
+        const code = (err as { code?: string }).code;
+        if (code === '23505') throw new LedgerError('cut-decided');
+        if (code === '23503') throw new LedgerError('cut-missing');
+        throw err;
+      }
+    });
+    return row;
+  }
+  return withLock(async () => {
+    const data = await readFileStore();
+    const cut = data.cuts.find((item) => item.id === input.cutId && item.userId === userId);
+    if (!cut) throw new LedgerError('cut-missing');
+    if (data.decisions.some((item) => item.cutId === input.cutId)) {
+      throw new LedgerError('cut-decided');
+    }
+    data.decisions.push(row);
+    await writeFileStore(data);
+    return row;
+  });
+}
+
+export async function createSealLine(userId: string, body: string): Promise<SealLine> {
+  const line: SealLine = {
+    id: randomUUID(),
+    userId,
+    body,
+    createdAt: new Date().toISOString(),
+  };
+  if (usePostgres()) {
+    await withPg(async (client) => {
+      const count = await client.query<{ n: string }>(
+        'SELECT count(*)::text AS n FROM cave_seal_lines WHERE user_id = $1',
+        [userId],
+      );
+      if (Number(count.rows[0]?.n ?? 0) >= SEAL_LINE_CAP) throw new LedgerError('lines-full');
+      try {
+        await client.query(
+          `INSERT INTO cave_seal_lines (id, user_id, body, created_at)
+           VALUES ($1, $2, $3, $4)`,
+          [line.id, line.userId, line.body, line.createdAt],
+        );
+      } catch (err) {
+        if ((err as { code?: string }).code === '23503') throw new LedgerError('user-not-found');
+        throw err;
+      }
+    });
+    return line;
+  }
+  return withLock(async () => {
+    const data = await readFileStore();
+    if (data.sealLines.filter((item) => item.userId === userId).length >= SEAL_LINE_CAP) {
+      throw new LedgerError('lines-full');
+    }
+    data.sealLines.push(line);
+    await writeFileStore(data);
+    return line;
   });
 }

@@ -16,11 +16,16 @@ import {
   LedgerError,
   YOU_LINE_MAX,
   cleanYouLine,
+  createCut,
+  createDecision,
   createNote,
   createPrint,
+  createSealLine,
   createTapePin,
   deleteNote,
   deletePrint,
+  listCuts,
+  listDecisions,
   listTape,
   readTapePayload,
   type PrintSide,
@@ -28,6 +33,7 @@ import {
   type SourceStatus,
   type TapePayload,
 } from '@/lib/ledger';
+import { SEALS } from '@/lib/seals';
 import { addAuditEntry, getUserById, type AuditMeta } from '@/lib/store';
 
 /**
@@ -35,7 +41,7 @@ import { addAuditEntry, getUserById, type AuditMeta } from '@/lib/store';
  * validates, then appends an audit row. Failures return { error }.
  */
 
-export type LedgerActionResult = { ok: true } | { error: string };
+export type LedgerActionResult = { ok: true; note?: string } | { error: string };
 
 const writeHits = new Map<string, number[]>();
 
@@ -111,6 +117,10 @@ function mapLedgerError(err: unknown, fallback: string): LedgerActionResult {
     if (err.message === 'tape-full') {
       return fail('Tape is full (400 pins). It is append-only, so export it and keep the file.');
     }
+    if (err.message === 'cuts-full') return fail('The cut list is full. Export it.');
+    if (err.message === 'lines-full') return fail('The sanctuary line list is full (100). Export it.');
+    if (err.message === 'cut-missing') return fail('That cut is not on this passkey.');
+    if (err.message === 'cut-decided') return fail('That cut already has a decision. Nothing was changed.');
     if (err.message === 'user-not-found') return fail('Not signed in.');
   }
   console.error('ledger action failed:', err);
@@ -121,6 +131,7 @@ function revalidateLedger(): void {
   revalidatePath('/dashboard/desk');
   revalidatePath('/dashboard/prints');
   revalidatePath('/dashboard/tape');
+  revalidatePath('/dashboard/sanctuary');
 }
 
 export async function saveNote(input: {
@@ -438,4 +449,89 @@ export async function pinBoard(youInput?: string): Promise<LedgerActionResult> {
   }
   revalidateLedger();
   return { ok: true };
+}
+
+async function pendingCut(userId: string) {
+  const [cuts, decisions] = await Promise.all([listCuts(userId), listDecisions(userId)]);
+  const decided = new Set(decisions.map((row) => row.cutId));
+  return { cuts, decisions, pending: cuts.find((cut) => !decided.has(cut.id)) };
+}
+
+export async function proposeCut(): Promise<LedgerActionResult> {
+  const actor = await requireUser();
+  if (!actor) return fail('Not signed in, or write rate limit hit — wait a minute.');
+  const { cuts, pending } = await pendingCut(actor.userId);
+  if (pending) return { ok: true, note: 'A cut is already waiting. Accept it or hold it.' };
+  const used = new Set(cuts.map((cut) => cut.sealId));
+  const next = SEALS.find((seal) => !used.has(seal.id));
+  if (!next) {
+    return { ok: true, note: 'The sealed list in this build is complete. Nothing new was written.' };
+  }
+  try {
+    const cut = await createCut(actor.userId, { sealId: next.id, title: next.title, body: next.body });
+    await addAuditEntry(actor.userId, 'cut.propose', 'cut', `${cut.id} ${cut.sealId}`, {
+      ...actor.meta,
+      summary: `Cut proposed (MODEL): ${cut.title}. Nothing was deployed.`,
+    });
+  } catch (err) {
+    return mapLedgerError(err, 'Could not propose the next cut. Nothing was written.');
+  }
+  revalidateLedger();
+  return { ok: true, note: 'Next cut proposed. It is labeled MODEL. Nothing was deployed.' };
+}
+
+export async function acceptCut(): Promise<LedgerActionResult> {
+  return decideCut('accept');
+}
+
+export async function holdCut(): Promise<LedgerActionResult> {
+  return decideCut('hold');
+}
+
+async function decideCut(decision: 'accept' | 'hold'): Promise<LedgerActionResult> {
+  const actor = await requireUser();
+  if (!actor) return fail('Not signed in, or write rate limit hit — wait a minute.');
+  const { pending } = await pendingCut(actor.userId);
+  if (!pending) return fail('No cut is waiting.');
+  try {
+    await createDecision(actor.userId, { cutId: pending.id, decision });
+    await addAuditEntry(actor.userId, decision === 'accept' ? 'cut.accept' : 'cut.hold', 'cut', pending.id, {
+      ...actor.meta,
+      summary: `Cut ${decision === 'accept' ? 'accepted' : 'held'}: ${pending.title}. The proposal was not edited.`,
+    });
+  } catch (err) {
+    return mapLedgerError(err, 'Could not record the decision. The cut was not changed.');
+  }
+  revalidateLedger();
+  return {
+    ok: true,
+    note:
+      decision === 'accept'
+        ? `Accepted. ${pending.title} is open in this room.`
+        : `Held. ${pending.title} stays closed.`,
+  };
+}
+
+export async function saveSealLine(body: string): Promise<LedgerActionResult> {
+  const actor = await requireUser();
+  if (!actor) return fail('Not signed in, or write rate limit hit — wait a minute.');
+  const { cuts, decisions } = await pendingCut(actor.userId);
+  const accepted = new Set(
+    decisions.filter((row) => row.decision === 'accept').map((row) => row.cutId),
+  );
+  const open = cuts.some((cut) => cut.sealId === 'line' && accepted.has(cut.id));
+  if (!open) return fail('The sanctuary line is still sealed.');
+  const line = cleanYouLine(body);
+  if (!line) return fail(`The line has to be text, up to ${YOU_LINE_MAX} characters. Nothing was stored.`);
+  try {
+    const row = await createSealLine(actor.userId, line);
+    await addAuditEntry(actor.userId, 'seal.line', 'seal', row.id, {
+      ...actor.meta,
+      summary: 'Sanctuary line kept. It is not a feed and it is not edited.',
+    });
+  } catch (err) {
+    return mapLedgerError(err, 'Could not keep the line. Nothing new was confirmed.');
+  }
+  revalidateLedger();
+  return { ok: true, note: 'Line kept. It is not edited afterward.' };
 }

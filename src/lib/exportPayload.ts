@@ -1,4 +1,4 @@
-import type { CaseNote, TapePin, WalletPrint } from '@/lib/ledger';
+import type { CaseNote, EvolutionCut, EvolutionDecision, SealLine, TapePin, WalletPrint } from '@/lib/ledger';
 import type {
   CaveAuditEntry,
   CavePosition,
@@ -23,6 +23,9 @@ export function buildExportPayload(input: {
   notes: CaseNote[];
   prints: WalletPrint[];
   tape: TapePin[];
+  cuts?: EvolutionCut[];
+  decisions?: EvolutionDecision[];
+  sealLines?: SealLine[];
 }) {
   return {
     exportedAt: new Date().toISOString(),
@@ -95,6 +98,27 @@ export function buildExportPayload(input: {
         ...(t.payload.you ? { you: { line: t.payload.you.line } } : {}),
         ...(t.payload.cave ? { cave: { attached: false as const } } : {}),
       },
+    })),
+    cuts: (input.cuts ?? []).map((cut) => ({
+      id: cut.id,
+      sealId: cut.sealId,
+      title: cut.title,
+      body: cut.body,
+      createdAt: cut.createdAt,
+      provenance: 'MODEL',
+    })),
+    cutDecisions: (input.decisions ?? []).map((row) => ({
+      id: row.id,
+      cutId: row.cutId,
+      decision: row.decision,
+      createdAt: row.createdAt,
+      provenance: 'USER',
+    })),
+    sanctuaryLines: (input.sealLines ?? []).map((line) => ({
+      id: line.id,
+      body: line.body,
+      createdAt: line.createdAt,
+      provenance: 'USER',
     })),
   };
 }
