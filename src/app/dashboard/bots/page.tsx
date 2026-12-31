@@ -11,34 +11,10 @@ import { readChorus } from './chorus';
 export const dynamic = 'force-dynamic';
 
 /**
- * BOTS tab. The four model lanes stay OFFLINE until a server-only key,
- * a budget cap, MODEL labeling, and an audit log exist together.
- * The chorus is separate: local ping files, no model call. It renders
- * only when CAVE_CHORUS_DIR points at a directory on this server.
+ * BOTS tab. The only reading is the local chorus: ping files on this
+ * server, no model call. It is empty when CAVE_CHORUS_DIR is unset.
+ * Production does not set that directory.
  */
-
-const BOTS: { name: string; job: string; needs: string }[] = [
-  {
-    name: 'Grok analyst',
-    job: 'On-demand analysis over terminal data (the ASK lane)',
-    needs: 'Server-only xAI API key · budget cap · MODEL label · audit log',
-  },
-  {
-    name: 'News triage',
-    job: 'Rank/cluster RSS headlines against watchlist + thesis',
-    needs: 'Model key (server-only) · budget cap · MODEL label · audit log',
-  },
-  {
-    name: 'Odds watcher',
-    job: 'Alert when tracked Polymarket probabilities move past a threshold',
-    needs: 'Threshold rules · alert channel · audit log (no model key)',
-  },
-  {
-    name: 'Resilience monitor',
-    job: 'Watch resilience/SHTF sources for the NOW rail',
-    needs: 'Verified sources first · MODEL label · audit log',
-  },
-];
 
 export default async function BotsPage() {
   const session = await getSession();
@@ -64,9 +40,7 @@ export default async function BotsPage() {
       postureLines={[
         `signed in as ${user.username} · ${credentials.length} passkey${credentials.length === 1 ? '' : 's'}`,
         `feeds ${status} (odds · news · markets)`,
-        `model lanes: 0 of ${BOTS.length} connected — all OFFLINE`,
         chorusLine,
-        'Grok lane not connected — no API key configured',
       ]}
     >
       <section className="panel tc-bots" aria-label="Chorus">
@@ -131,83 +105,6 @@ export default async function BotsPage() {
                 ]
           }
         />
-      </section>
-
-      <section className="panel tc-bots" aria-label="Bot registry">
-        <h2>
-          BOTS <ProvenanceBadge status="OFFLINE" />
-        </h2>
-        <p className="meta">
-          Planned automation only. No bot is connected, nothing is running,
-          and there is no activity to show. Cave is a data-rich decision
-          environment first — bots earn their place by labeling output
-          MODEL, staying inside a budget cap, and writing to the audit log.
-        </p>
-        <LaneList
-          label="Registry"
-          count={`0 of ${BOTS.length} connected`}
-          items={BOTS.map((bot) => ({
-            name: bot.name,
-            detail: bot.job,
-            status: 'OFFLINE',
-            meta: bot.needs,
-          }))}
-        />
-      </section>
-
-      <section
-        className="panel tc-bots-spec"
-        id="grok-lane-spec"
-        aria-label="Grok lane spec"
-      >
-        <h2>
-          GROK LANE — SPEC <ProvenanceBadge status="OFFLINE" />
-        </h2>
-        <p className="meta">
-          The ASK command in the palette (⌘K) is intentionally disabled:
-          &ldquo;Grok lane not connected — no API key configured. Nothing
-          was sent.&rdquo; It stays that way until all of the following
-          land together:
-        </p>
-        <ul className="tc-bots-spec-list">
-          <li>
-            <strong>Server-only key.</strong> xAI API key in a server env
-            var only — never <code>NEXT_PUBLIC_*</code>, never in the client
-            bundle, never committed (AGENTS.md rule 2).
-          </li>
-          <li>
-            <strong>Budget cap.</strong> Hard per-day spend/token ceiling
-            enforced server-side before any call; hitting it returns an
-            honest error, not a silent retry loop.
-          </li>
-          <li>
-            <strong>MODEL labeling.</strong> Every model output renders with
-            a MODEL provenance badge plus model name and timestamp — never
-            presented as a live print or verified fact (rule 1).
-          </li>
-          <li>
-            <strong>Audit.</strong> Each ASK writes an audit entry (who,
-            when, prompt hash/length, model, cost) behind server-side auth,
-            validation, and rate limiting (rule 3).
-          </li>
-          <li>
-            <strong>No chat surface.</strong> ASK stays a single command in
-            the palette — navigation, quick capture, and filters — not a
-            conversation thread.
-          </li>
-        </ul>
-        <p className="meta">
-          Until then: 0 bots connected, 0 model calls made, $0 spent.{' '}
-          <a href="#grok-lane-spec">Grok lane spec (this section)</a> ·{' '}
-          <a
-            href="https://github.com/ehreng/cave/blob/main/docs/collaboration.md"
-            target="_blank"
-            rel="noreferrer"
-          >
-            collaboration brief
-          </a>{' '}
-          — read-only status, no placeholder telemetry.
-        </p>
       </section>
     </TerminalChrome>
   );

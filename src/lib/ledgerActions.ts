@@ -515,12 +515,6 @@ async function decideCut(decision: 'accept' | 'hold'): Promise<LedgerActionResul
 export async function saveSealLine(body: string): Promise<LedgerActionResult> {
   const actor = await requireUser();
   if (!actor) return fail('Not signed in, or write rate limit hit — wait a minute.');
-  const { cuts, decisions } = await pendingCut(actor.userId);
-  const accepted = new Set(
-    decisions.filter((row) => row.decision === 'accept').map((row) => row.cutId),
-  );
-  const open = cuts.some((cut) => cut.sealId === 'line' && accepted.has(cut.id));
-  if (!open) return fail('The sanctuary line is still sealed.');
   const line = cleanYouLine(body);
   if (!line) return fail(`The line has to be text, up to ${YOU_LINE_MAX} characters. Nothing was stored.`);
   try {

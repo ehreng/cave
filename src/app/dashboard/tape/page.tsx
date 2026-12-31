@@ -223,8 +223,8 @@ export default async function TapePage() {
           Pin the board to freeze the odds, headlines, spot quotes, and the situation
           Cave had just read. Each source keeps the status it carried. No model reading
           is attached. The line you type is kept with the pin and is not edited.{' '}
-          {pins.length} of {TAPE_CAP}. The closed room is{' '}
-          <Link href="/dashboard/sanctuary">Sanctuary</Link>. It does not deploy a cut.
+          {pins.length} of {TAPE_CAP}.{' '}
+          <Link href="/dashboard/sanctuary">Sanctuary</Link> counts this save, reads the last pin, and keeps a line.
         </p>
         <PinControl />
         {pins.length === 0 ? (

@@ -72,7 +72,9 @@ const en = {
   entriesBody: 'An entry is a row you type: label, market, side, the number, the unit, and when you saw it. Five hundred rows. There is no score column.',
   fileBody: 'The file is a title and a body on this server, tied to your passkey. Two hundred notes. It is in your export. It is not sent out to be summarized.',
   bookBody: 'The book is the thesis, the watchlist, and the cost you entered. It is not a fund and not a grade. A live mark on that book is unavailable.',
-  sanctuaryBody: 'The sanctuary is a closed room behind the seat. It has no browser, no radio, and no messenger. A cut is proposed there from a sealed list that shipped with this build. Accepting a cut opens the next feature in that room. Holding leaves it closed. The save stays on this server. It is not a public patch, and the room does not deploy code.',
+  sanctuaryBody: 'The sanctuary counts what this passkey has stored, reads the last pin, and keeps a line you type. The line is not edited. It has no browser.',
+  openRoom: 'Open',
+  openSeat: 'Sign in to open',
   limitsBody: [
     'No ad script on the page. Picture is the one outside frame, and it stays shut until you open it.',
     'No publisher images.',
@@ -149,7 +151,9 @@ const fr: typeof en = {
   entriesBody: 'Une écriture est une ligne que vous tapez : libellé, marché, sens, le nombre, l’unité, et le moment où vous l’avez vu. Cinq cents lignes. Il n’y a pas de colonne de score.',
   fileBody: 'Les notes sont un titre et un texte sur ce serveur, liés à votre passe-clé. Deux cents notes. Elles sont dans votre export. Elles ne sont pas envoyées pour être résumées.',
   bookBody: 'Le livre est la thèse, la liste de suivi, et le coût que vous avez saisi. Ce n’est pas un fonds et ce n’est pas une note. Une cote en direct sur ce livre est indisponible.',
-  sanctuaryBody: 'Le sanctuaire est une salle fermée derrière le siège. Il n’a pas de navigateur, ni de radio, ni de messagerie. Une coupe y est proposée depuis une liste scellée livrée avec cette version. Accepter une coupe ouvre la fonction suivante dans cette salle. La retenir la laisse fermée. La sauvegarde reste sur ce serveur. Ce n’est pas un correctif public, et la salle ne déploie pas de code.',
+  sanctuaryBody: 'Le sanctuaire compte ce que ce passe-clé a déjà, lit la dernière épingle, et garde une ligne que vous tapez. La ligne n’est pas modifiée. Il n’a pas de navigateur.',
+  openRoom: 'Ouvrir',
+  openSeat: 'Entrer pour ouvrir',
   limitsBody: [
     'Pas de script publicitaire. Image est le seul cadre extérieur, et il reste fermé tant que vous ne l’ouvrez pas.',
     'Pas d’images d’éditeur.',

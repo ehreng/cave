@@ -35,7 +35,6 @@ export default async function MapPage() {
         `signed in as ${user.username} · ${credentials.length} passkey${credentials.length === 1 ? '' : 's'}`,
         `feeds ${status} (odds · news · markets)`,
         'map provenance is labeled on the panel itself',
-        'Grok lane not connected — no API key configured',
       ]}
     >
       <MapPanel />

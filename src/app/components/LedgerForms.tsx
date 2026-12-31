@@ -2,10 +2,7 @@
 
 import { useState, useTransition, type FormEvent } from 'react';
 import {
-  acceptCut,
-  holdCut,
   pinBoard,
-  proposeCut,
   removeNote,
   removePrint,
   saveNote,
@@ -212,24 +209,6 @@ export function PinControl() {
       </button>
       <Status message={message} />
     </form>
-  );
-}
-
-export function CutControls({ hasPending }: { hasPending: boolean }) {
-  const { pending, message, run } = useLedgerAction();
-  return (
-    <div className="vm-form">
-      <button type="button" disabled={pending} onClick={() => run(() => proposeCut(), 'Next cut proposed.')}>
-        {pending ? 'Reading the save…' : 'Propose the next cut'}
-      </button>
-      <button type="button" disabled={pending || !hasPending} onClick={() => run(() => acceptCut(), 'Cut accepted.')}>
-        Accept
-      </button>
-      <button type="button" disabled={pending || !hasPending} onClick={() => run(() => holdCut(), 'Cut held.')}>
-        Hold
-      </button>
-      <Status message={message} />
-    </div>
   );
 }
 

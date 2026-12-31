@@ -3,14 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { addWatchlist, createThesis } from '@/lib/actions';
-import { acceptCut, holdCut, pinBoard, proposeCut } from '@/lib/ledgerActions';
+import { pinBoard } from '@/lib/ledgerActions';
 
 /**
  * Command palette — navigation + quick capture + filters, NOT a chatbot.
  * (Steer: "a data rich environment to make decisions quickly and see the
  * world clearly", not conversation.) The result area shows only the last
- * command's output; there is no chat transcript. ASK is one honest
- * not-connected line — the Grok lane has no API key and nothing is sent.
+ * command's output; there is no chat transcript.
  *
  * Keys: ⌘K / Ctrl-K toggles, '/' opens, Esc closes, Enter runs,
  * ↑/↓ cycle command history (shell-style, in-memory only).
@@ -40,15 +39,12 @@ const HELP_LINES = [
   'NOW · MAP · BOOK · BOTS · RECORD · ENTRIES · FILE — switch tab (or keys 1–7 outside a field). BOOK also answers VENTURE. RECORD also answers TAPE. ENTRIES also answers PRINTS. FILE also answers DESK.',
   'POSTURE — compact status summary',
   'PIN — freeze the source feeds. PIN <line> also freezes one line you type. A pin is not edited afterward.',
-  'SANCTUARY — open the closed room. It has no browser.',
-  'NEXT — propose the next sealed cut. It is labeled MODEL and it does not deploy.',
-  'ACCEPT — open the feature on the waiting cut. HOLD leaves it closed.',
+  'SANCTUARY — count the save, read the last pin, keep a line',
   'HOUSE — read the prospectus',
   'ADD WATCH <symbol> — add to watchlist',
   'THESIS <title> — capture a thesis',
   'EXPORT — download your data (/api/export)',
   'SIGN OUT — end session',
-  'ASK <question> — Grok lane (not connected; nothing is sent)',
   'HELP · CLEAR · Esc closes · ⌘K or / opens',
 ];
 
@@ -68,15 +64,11 @@ const SUGGESTIONS = [
   'DESK',
   'PIN',
   'SANCTUARY',
-  'NEXT',
-  'ACCEPT',
-  'HOLD',
   'HOUSE',
   'ADD WATCH ',
   'THESIS ',
   'EXPORT',
   'SIGN OUT',
-  'ASK ',
 ];
 
 type ResultKind = 'info' | 'ok' | 'error';
@@ -204,15 +196,6 @@ export default function CommandPalette({
                 : ['No posture summary supplied for this tab.'],
           });
           return;
-        case 'ASK':
-          // Honest disabled lane: no API key, no request, no chat UI.
-          setResult({
-            kind: 'error',
-            lines: [
-              'Grok lane not connected — no API key configured. Nothing was sent.',
-            ],
-          });
-          return;
         case 'HOUSE':
         case 'PROSPECTUS':
           closePalette();
@@ -222,25 +205,6 @@ export default function CommandPalette({
           closePalette();
           router.push('/dashboard/sanctuary');
           return;
-        case 'NEXT':
-        case 'ACCEPT':
-        case 'HOLD': {
-          setBusy(true);
-          try {
-            const res = await (head === 'NEXT' ? proposeCut() : head === 'ACCEPT' ? acceptCut() : holdCut());
-            if ('error' in res) setResult({ kind: 'error', lines: [res.error] });
-            else {
-              setResult({ kind: 'ok', lines: [res.note ?? 'Saved.'] });
-              setValue('');
-              router.refresh();
-            }
-          } catch {
-            setResult({ kind: 'error', lines: ['Could not write the cut. Nothing was confirmed.'] });
-          } finally {
-            setBusy(false);
-          }
-          return;
-        }
         case 'PIN': {
           setBusy(true);
           try {

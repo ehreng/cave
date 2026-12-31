@@ -198,7 +198,7 @@ export interface EvolutionDecision {
   createdAt: string;
 }
 
-/** A line typed in the sanctuary after that seal is accepted. Append-only. */
+/** A line typed in the sanctuary. Append-only. Not gated on a cut. */
 export interface SealLine {
   id: string;
   userId: string;

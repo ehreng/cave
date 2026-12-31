@@ -80,22 +80,27 @@ export default function House({
             <details className="site-sub" id="archive">
               <summary>{copy.archive}</summary>
               <p>{copy.archiveBody}</p>
+              <p><a href={signedIn ? '/dashboard/tape' : '#seat'}>{signedIn ? copy.openRoom : copy.openSeat}</a></p>
             </details>
             <details className="site-sub" id="entries">
               <summary>{copy.entries}</summary>
               <p>{copy.entriesBody}</p>
+              <p><a href={signedIn ? '/dashboard/prints' : '#seat'}>{signedIn ? copy.openRoom : copy.openSeat}</a></p>
             </details>
             <details className="site-sub" id="file">
               <summary>{copy.file}</summary>
               <p>{copy.fileBody}</p>
+              <p><a href={signedIn ? '/dashboard/desk' : '#seat'}>{signedIn ? copy.openRoom : copy.openSeat}</a></p>
             </details>
             <details className="site-sub" id="book">
               <summary>{copy.book}</summary>
               <p>{copy.bookBody}</p>
+              <p><a href={signedIn ? '/dashboard/venture' : '#seat'}>{signedIn ? copy.openRoom : copy.openSeat}</a></p>
             </details>
             <details className="site-sub" id="sanctuary">
               <summary>{copy.sanctuary}</summary>
               <p>{copy.sanctuaryBody}</p>
+              <p><a href={signedIn ? '/dashboard/sanctuary' : '#seat'}>{signedIn ? copy.openRoom : copy.openSeat}</a></p>
             </details>
           </div>
         </details>
@@ -104,14 +109,6 @@ export default function House({
           <div className="site-drop-panel">
             <p>{copy.seatBody}</p>
             <p>{gateLine(registrationMode, lang)}</p>
-            <p className="site-settings-k">{copy.keysTitle}</p>
-            <ul>
-              <li>1–7 · rooms, outside a field</li>
-              <li>⌘K · palette</li>
-              <li>/ · palette</li>
-              <li>Esc · close</li>
-              <li>{copy.pinKey}</li>
-            </ul>
             {signedIn ? null : <AuthPanel registrationMode={registrationMode} />}
           </div>
         </details>
@@ -202,14 +199,6 @@ export default function House({
             ))}
           </ul>
 
-          <div className="site-row">
-            <h2>{copy.comms}</h2>
-          </div>
-          <ul className="site-comms">
-            {copy.commsBody.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
         </section>
 
         <footer className="site-legal">

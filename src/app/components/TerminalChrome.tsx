@@ -7,7 +7,7 @@ import { getMarkets, getNews, getOdds } from '@/lib/feeds';
 /**
  * Terminal chrome shared by all four tabs — compact, no wasted vertical
  * space. Server component: header (brand, real nav links, feed status,
- * OPSEC + command-palette trigger), one-line sec-readout, page content,
+ * command palette), one-line sec-readout, page content,
  * DashboardActions dock at the bottom.
  *
  * Status semantics match the NOW tab: LIVE when odds+news+markets are all
@@ -67,7 +67,6 @@ export default function TerminalChrome({
   const posture = postureLines ?? [
     `signed in as ${username} · ${passkeyCount} passkey${passkeyCount === 1 ? '' : 's'}`,
     `feeds ${status} (odds · news · markets)`,
-    'Grok lane not connected — no API key configured',
   ];
 
   return (
@@ -101,9 +100,6 @@ export default function TerminalChrome({
           title="Odds · news · markets feed status"
         >
           {status}
-        </span>
-        <span className="term-k tc-opsec" title="Zero third-party trackers">
-          OPSEC
         </span>
         <CommandPalette postureLines={posture} />
       </header>

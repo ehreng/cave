@@ -1,10 +1,8 @@
 /**
- * Sealed cuts that ship with this build.
- *
- * NEXT proposes the next one that this passkey has not already been offered.
- * Accepting opens that feature in the sanctuary. Holding leaves it closed.
- * The room does not invent a cut, does not call a model, and does not deploy.
- * A later build may append to this list. It does not rewrite a cut already stored.
+ * Cut ids that earlier builds stored. The sanctuary no longer proposes them.
+ * The count, the last-pin reading, and the line are always on.
+ * A stored cut keeps the title and body it was written with.
+ * This list is not a control on the page.
  */
 
 export const SEALS = [

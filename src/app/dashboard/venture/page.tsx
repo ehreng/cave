@@ -70,7 +70,6 @@ export default async function VenturePage() {
         `signed in as ${user.username} · ${credentials.length} passkey${credentials.length === 1 ? '' : 's'}`,
         `feeds ${status} (odds · news · markets)`,
         `venture: ${thesis.length} thesis · ${watchlist.length} watching · ${positions.length} positions`,
-        'Grok lane not connected — no API key configured',
       ]}
     >
       <VentureManager
