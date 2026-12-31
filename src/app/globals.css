@@ -348,18 +348,18 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 
 /* --- The house: public prospectus. Scoped so the terminal stays put. --- */
 .site {
-  --paper: #fff;
-  --bone: #f4f1ea;
-  --ink: #0b0d12;
-  --ink-2: #30353f;
-  --muted: #5f6571;
-  --faint: #8b919b;
-  --hair: #e2e5ea;
-  --line: #c6cad2;
-  --blue: #2459e8;
-  --oxide: #f58220;
-  --pink: #ed438b;
-  --ok: #34c26b;
+  --paper: #f0f5e8;
+  --bone: #e6f0d8;
+  --ink: #141812;
+  --ink-2: #2c3328;
+  --muted: #5c6556;
+  --faint: #8a9384;
+  --hair: #d5e2c4;
+  --line: #c0d0aa;
+  --skin: #3c7818;
+  --tart: #54720c;
+  --held: #245430;
+  --ok: #62a02a;
   --display: "Inter Tight", Inter, "Helvetica Neue", Arial, sans-serif;
   --text: Inter, "Helvetica Neue", Arial, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
@@ -375,8 +375,9 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   -webkit-font-smoothing: antialiased;
 }
 .site * { box-sizing: border-box; }
-.site a { color: var(--blue); text-decoration: none; }
+.site a { color: var(--skin); text-decoration: none; }
 .site a:hover { text-decoration: underline; }
+.site :focus-visible { outline: 2px solid var(--skin); outline-offset: 2px; }
 .site-skip {
   position: absolute;
   left: 12px;
@@ -399,7 +400,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   align-items: center;
   gap: 18px;
   padding: 16px 28px;
-  background: #fff;
+  background: var(--paper);
   border-bottom: 1px solid var(--hair);
   font-family: var(--text);
   font-size: 14px;
@@ -437,7 +438,7 @@ a.site-brand:hover, a.site-footer-name:hover { color: var(--ink); text-decoratio
   font-weight: 600;
   letter-spacing: -0.01em;
 }
-.site-enter:hover { background: #22262f; color: #fff; text-decoration: none; }
+.site-enter:hover { background: #2a3126; color: #fff; text-decoration: none; }
 .site main { max-width: 1180px; margin: 0 auto; padding: 0 28px 80px; }
 .site-hero {
   display: flex;
@@ -458,7 +459,7 @@ a.site-brand:hover, a.site-footer-name:hover { color: var(--ink); text-decoratio
 }
 .site-kicker {
   margin: 0 0 18px;
-  color: var(--blue);
+  color: var(--skin);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   font-family: var(--text);
@@ -498,15 +499,15 @@ a.site-brand:hover, a.site-footer-name:hover { color: var(--ink); text-decoratio
 }
 .site .lane-mark[data-status="YOU WRITE"],
 .site .lane-mark[data-status="YOU TYPE"] {
-  color: var(--oxide);
-  border-color: var(--oxide);
+  color: var(--tart);
+  border-color: var(--tart);
   background: transparent;
 }
 .site .lane-mark[data-status="HELD"],
 .site .lane-mark[data-status="NO FIGURE"],
 .site .lane-mark[data-status="MODEL"] {
-  color: var(--pink);
-  border-color: var(--pink);
+  color: var(--held);
+  border-color: var(--held);
   background: transparent;
   font-weight: 500;
 }
@@ -518,8 +519,8 @@ a.site-brand:hover, a.site-footer-name:hover { color: var(--ink); text-decoratio
   background: transparent;
   font-weight: 500;
 }
-.site .lane-action { color: var(--blue); }
-.site .lane-action:hover { color: var(--blue); }
+.site .lane-action { color: var(--skin); }
+.site .lane-action:hover { color: var(--skin); }
 .site-mark { margin: 0; }
 .site-mark-media {
   display: block;
@@ -552,7 +553,7 @@ a.site-brand:hover, a.site-footer-name:hover { color: var(--ink); text-decoratio
   padding: 8px 12px;
   cursor: pointer;
 }
-.site-mark button:hover:not(:disabled) { background: #22262f; }
+.site-mark button:hover:not(:disabled) { background: #2a3126; }
 .site-chapter {
   display: grid;
   grid-template-columns: 88px minmax(0, 1fr);
@@ -563,7 +564,7 @@ a.site-brand:hover, a.site-footer-name:hover { color: var(--ink); text-decoratio
 }
 .site-index {
   margin: 10px 0 0;
-  color: var(--blue);
+  color: var(--skin);
   letter-spacing: 0.04em;
   font-family: var(--text);
   font-weight: 600;
@@ -631,7 +632,7 @@ a.site-brand:hover, a.site-footer-name:hover { color: var(--ink); text-decoratio
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--pink);
+  color: var(--held);
 }
 .site-slot-odds { grid-area: odds; }
 .site-slot-news { grid-area: news; }
@@ -703,7 +704,7 @@ a.site-brand:hover, a.site-footer-name:hover { color: var(--ink); text-decoratio
   font-weight: 600;
   letter-spacing: -0.011em;
   text-transform: none;
-  color: var(--blue);
+  color: var(--skin);
 }
 .site-spec dd { margin: 0; }
 .site-steps { margin: 8px 0 16px; padding-left: 1.2em; max-width: 42rem; }
@@ -740,9 +741,9 @@ a.site-brand:hover, a.site-footer-name:hover { color: var(--ink); text-decoratio
 .site-status dt { color: var(--muted); font-weight: 500; }
 .site-status dd { margin: 0; color: var(--ink-2); display: flex; align-items: center; gap: 8px; }
 .site-status i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex: none; }
-.site-status .is-you i { background: var(--oxide); }
+.site-status .is-you i { background: var(--tart); }
 .site-status .is-held i { background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted); }
-.site-status .is-fact i { background: var(--blue); }
+.site-status .is-fact i { background: var(--skin); }
 .site-footer-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 20px; }
 .site-footer-cols h2 { margin: 0 0 14px; font-family: var(--text); font-size: 14px; font-weight: 600; letter-spacing: -0.006em; line-height: 1.3; color: var(--ink); }
 .site-footer-cols ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; }
@@ -761,7 +762,7 @@ a.site-brand:hover, a.site-footer-name:hover { color: var(--ink); text-decoratio
 .site .auth {
   max-width: 560px;
   margin: 8px 0 0;
-  background: #0b0d12;
+  background: #141812;
   color: #f5f5f7;
   color-scheme: dark;
   border: 0;
@@ -770,10 +771,10 @@ a.site-brand:hover, a.site-footer-name:hover { color: var(--ink); text-decoratio
   font-family: var(--mono);
 }
 .site .auth h1 { font-family: var(--display); letter-spacing: -0.03em; font-size: 28px; font-weight: 600; color: #fff; }
-.site .auth .meta { color: #b4b9c2; }
+.site .auth .meta { color: #c8cec0; }
 .site .auth button {
   background: #f5f5f7;
-  color: #0b0d12;
+  color: #141812;
   border: 0;
   border-radius: 8px;
   font-family: var(--text);
@@ -792,7 +793,7 @@ a.site-brand:hover, a.site-footer-name:hover { color: var(--ink); text-decoratio
   font-weight: 600;
   letter-spacing: -0.01em;
 }
-.site-seat a:hover { background: #22262f; color: #fff; text-decoration: none; }
+.site-seat a:hover { background: #2a3126; color: #fff; text-decoration: none; }
 @media (max-width: 860px) {
   .site-bar { flex-wrap: wrap; padding: 12px 16px; gap: 10px 12px; }
   .site-nav { order: 3; flex: 1 0 100%; }
