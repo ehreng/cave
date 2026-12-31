@@ -19,7 +19,7 @@ import type { ProvenanceStatus } from '@/app/components/ProvenanceBadge';
  * gamma-api.polymarket.com, feeds.bbci.co.uk, feeds.npr.org,
  * www.aljazeera.com, api.coinbase.com, api.exchange.coinbase.com,
  * earthquake.usgs.gov, api.weather.gov, home.treasury.gov,
- * fred.stlouisfed.org. Rejected that day: Stooq CSV (404/timeout),
+ * fred.stlouisfed.org, services.swpc.noaa.gov. Rejected that day: Stooq CSV (404/timeout),
  * ReliefWeb v2 (403, unapproved appname), GDELT doc API (stale/noisy
  * results), FRED gold series GOLDAMGBD228NLBM (404 — PAXG tokenized-gold
  * proxy via Coinbase is used instead and labeled as a proxy).
@@ -1030,6 +1030,155 @@ export async function getResilience(): Promise<FeedResult<ResilienceData>> {
       items: [],
       failedSources: ['USGS', 'NWS Utah', 'NWS national'],
       counts: { quakes: 0, utahAlerts: 0, nationalSevere: 0 },
+    });
+  }
+}
+
+/* ---------------- SPACE WEATHER · NOAA SWPC ----------------
+ * Public, no key. Scales index "0" is the current R/S/G condition.
+ * Index "1" is the next forecast and is labeled as a forecast.
+ * Planetary K is the last row of the 1-minute file. Alerts are optional:
+ * a dead alert file does not blank the scales. No imagery.
+ * Verified 2026-12-31.
+ */
+
+export interface SpaceWeatherData {
+  radio: number | null;
+  solar: number | null;
+  geomagnetic: number | null;
+  radioText: string | null;
+  solarText: string | null;
+  geomagneticText: string | null;
+  /** Next forecast geomagnetic scale, when NOAA published one. */
+  forecastGeomagnetic: number | null;
+  forecastText: string | null;
+  forecastDate: string | null;
+  kp: number | null;
+  /** ISO time of the K row. */
+  kpTime: string | null;
+  alertCode: string | null;
+  /** ISO issue time when the NOAA stamp parsed. */
+  alertIssued: string | null;
+  alertLine: string | null;
+}
+
+const SWPC_TTL_S = 300;
+const SWPC_SOURCE = 'NOAA SWPC';
+
+function scaleNum(v: unknown): number | null {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+function noaaIso(stamp: string): string | null {
+  const m = stamp.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})/);
+  if (!m) return null;
+  const iso = `${m[1]}T${m[2]}Z`;
+  return Number.isFinite(Date.parse(iso)) ? iso : null;
+}
+
+function alertSubject(message: string): string | null {
+  const lines = message
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const hit = lines.find(
+    (l) =>
+      /WARNING|ALERT|WATCH|SUMMARY|EXTENDED/i.test(l) &&
+      !l.startsWith('Space Weather Message'),
+  );
+  const line = hit ?? lines[0];
+  return line ? line.slice(0, 160) : null;
+}
+
+async function fetchSpaceWeather(): Promise<{ asOf: string; data: SpaceWeatherData }> {
+  const [scalesR, kpR, alertsR] = await Promise.allSettled([
+    fetchText('https://services.swpc.noaa.gov/products/noaa-scales.json'),
+    fetchText('https://services.swpc.noaa.gov/json/planetary_k_index_1m.json'),
+    fetchText('https://services.swpc.noaa.gov/products/alerts.json'),
+  ]);
+  if (scalesR.status !== 'fulfilled' && kpR.status !== 'fulfilled') {
+    throw new Error('swpc: scales and k failed');
+  }
+  const data: SpaceWeatherData = {
+    radio: null,
+    solar: null,
+    geomagnetic: null,
+    radioText: null,
+    solarText: null,
+    geomagneticText: null,
+    forecastGeomagnetic: null,
+    forecastText: null,
+    forecastDate: null,
+    kp: null,
+    kpTime: null,
+    alertCode: null,
+    alertIssued: null,
+    alertLine: null,
+  };
+  if (scalesR.status === 'fulfilled') {
+    const raw = JSON.parse(scalesR.value) as Record<string, unknown>;
+    const now = raw['0'] as { R?: Record<string, unknown>; S?: Record<string, unknown>; G?: Record<string, unknown> } | undefined;
+    const next = raw['1'] as { DateStamp?: unknown; G?: Record<string, unknown> } | undefined;
+    if (!now) throw new Error('swpc: no current scale');
+    data.radio = scaleNum(now.R?.Scale);
+    data.solar = scaleNum(now.S?.Scale);
+    data.geomagnetic = scaleNum(now.G?.Scale);
+    data.radioText = typeof now.R?.Text === 'string' ? now.R.Text : null;
+    data.solarText = typeof now.S?.Text === 'string' ? now.S.Text : null;
+    data.geomagneticText = typeof now.G?.Text === 'string' ? now.G.Text : null;
+    data.forecastGeomagnetic = scaleNum(next?.G?.Scale);
+    data.forecastText = typeof next?.G?.Text === 'string' ? next.G.Text : null;
+    data.forecastDate = typeof next?.DateStamp === 'string' ? next.DateStamp : null;
+  }
+  if (kpR.status === 'fulfilled') {
+    const rows = JSON.parse(kpR.value) as unknown;
+    if (!Array.isArray(rows) || rows.length === 0) throw new Error('swpc: empty k');
+    const last = rows[rows.length - 1] as { kp_index?: unknown; time_tag?: unknown };
+    data.kp = scaleNum(last.kp_index);
+    data.kpTime = typeof last.time_tag === 'string' ? noaaIso(last.time_tag) ?? last.time_tag : null;
+  }
+  if (alertsR.status === 'fulfilled') {
+    const alerts = JSON.parse(alertsR.value) as unknown;
+    if (Array.isArray(alerts) && alerts.length > 0) {
+      const last = alerts[alerts.length - 1] as {
+        product_id?: unknown;
+        issue_datetime?: unknown;
+        message?: unknown;
+      };
+      data.alertCode = typeof last.product_id === 'string' ? last.product_id : null;
+      data.alertIssued = typeof last.issue_datetime === 'string' ? noaaIso(last.issue_datetime) : null;
+      data.alertLine = typeof last.message === 'string' ? alertSubject(last.message) : null;
+    }
+  }
+  return { asOf: new Date().toISOString(), data };
+}
+
+const cachedSpaceWeather = unstable_cache(fetchSpaceWeather, ['cave-swpc'], {
+  revalidate: SWPC_TTL_S,
+});
+
+export async function getSpaceWeather(): Promise<FeedResult<SpaceWeatherData>> {
+  try {
+    const { asOf, data } = await cachedSpaceWeather();
+    return { status: statusFor(asOf, SWPC_TTL_S), source: SWPC_SOURCE, asOf, data };
+  } catch {
+    return offline(SWPC_SOURCE, {
+      radio: null,
+      solar: null,
+      geomagnetic: null,
+      radioText: null,
+      solarText: null,
+      geomagneticText: null,
+      forecastGeomagnetic: null,
+      forecastText: null,
+      forecastDate: null,
+      kp: null,
+      kpTime: null,
+      alertCode: null,
+      alertIssued: null,
+      alertLine: null,
     });
   }
 }

@@ -41,7 +41,7 @@ export default async function TapePage() {
       ]}
     >
       <section className="panel">
-        <h2>TAPE</h2>
+        <h2>RECORD</h2>
         <p className="meta">
           Pin the board to keep the odds, headlines, and spot quotes Cave had just
           read, each with the status it carried. Sparklines are not kept. Pins are

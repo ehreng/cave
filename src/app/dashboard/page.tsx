@@ -345,7 +345,7 @@ export default async function Dashboard() {
           <p className="meta num">
             {theses.length} theses · {watchlist.length} watchlist · {positions.length} positions ·
             cost basis {fmtPrice(portfolio.totalCostBasis)} · live valuation unavailable (no verified price for arbitrary symbols) ·{' '}
-            <Link href="/dashboard/venture">manage in VENTURE [3]</Link>
+            <Link href="/dashboard/venture">manage in BOOK [3]</Link>
           </p>
           {theses.slice(0, 3).map((t) => (
             <p key={t.id} className="meta">▸ {t.title} <span className="num">conviction {t.conviction}/5{t.horizon ? ` · ${t.horizon}` : ''}</span></p>

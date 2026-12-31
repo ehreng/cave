@@ -27,17 +27,17 @@ import { pinBoard } from '@/lib/ledgerActions';
  */
 
 const TABS = [
-  { key: '1', label: 'NOW', href: '/dashboard' },
-  { key: '2', label: 'MAP', href: '/dashboard/map' },
-  { key: '3', label: 'VENTURE', href: '/dashboard/venture' },
-  { key: '4', label: 'BOTS', href: '/dashboard/bots' },
-  { key: '5', label: 'TAPE', href: '/dashboard/tape' },
-  { key: '6', label: 'PRINTS', href: '/dashboard/prints' },
-  { key: '7', label: 'DESK', href: '/dashboard/desk' },
+  { key: '1', label: 'NOW', alias: '', href: '/dashboard' },
+  { key: '2', label: 'MAP', alias: '', href: '/dashboard/map' },
+  { key: '3', label: 'BOOK', alias: 'VENTURE', href: '/dashboard/venture' },
+  { key: '4', label: 'BOTS', alias: '', href: '/dashboard/bots' },
+  { key: '5', label: 'RECORD', alias: 'TAPE', href: '/dashboard/tape' },
+  { key: '6', label: 'ENTRIES', alias: 'PRINTS', href: '/dashboard/prints' },
+  { key: '7', label: 'FILE', alias: 'DESK', href: '/dashboard/desk' },
 ] as const;
 
 const HELP_LINES = [
-  'NOW · MAP · VENTURE · BOTS · TAPE · PRINTS · DESK — switch tab (or keys 1–7 outside a field)',
+  'NOW · MAP · BOOK · BOTS · RECORD · ENTRIES · FILE — switch tab (or keys 1–7 outside a field). BOOK also answers VENTURE. RECORD also answers TAPE. ENTRIES also answers PRINTS. FILE also answers DESK.',
   'POSTURE — compact status summary',
   'PIN — store the board Cave has right now (append-only)',
   'HOUSE — read the prospectus',
@@ -54,10 +54,14 @@ const SUGGESTIONS = [
   'POSTURE',
   'NOW',
   'MAP',
+  'BOOK',
   'VENTURE',
   'BOTS',
+  'RECORD',
   'TAPE',
+  'ENTRIES',
   'PRINTS',
+  'FILE',
   'DESK',
   'PIN',
   'HOUSE',
@@ -169,7 +173,7 @@ export default function CommandPalette({
       const [head, ...restWords] = upper.split(/\s+/);
       const arg = raw.slice(head.length).trim();
 
-      const tab = TABS.find((t) => t.label === upper);
+      const tab = TABS.find((t) => t.label === upper || t.alias === upper);
       if (tab) {
         closePalette();
         router.push(tab.href);
@@ -213,7 +217,7 @@ export default function CommandPalette({
             const res = await pinBoard();
             if ('error' in res) setResult({ kind: 'error', lines: [res.error] });
             else {
-              setResult({ kind: 'ok', lines: ['Board pinned. Open TAPE to read it.'] });
+              setResult({ kind: 'ok', lines: ['Board pinned. Open RECORD to read it.'] });
               setValue('');
               router.refresh();
             }
@@ -311,7 +315,7 @@ export default function CommandPalette({
             } else {
               setResult({
                 kind: 'ok',
-                lines: [`Thesis captured (conviction 3, edit in VENTURE): ${arg}`],
+                lines: [`Thesis captured (conviction 3, edit in BOOK): ${arg}`],
               });
               setValue('');
               router.refresh();

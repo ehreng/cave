@@ -27,11 +27,11 @@ export type TerminalStatus = 'LIVE' | 'DEGRADED' | 'OFFLINE';
 const NAV: { tab: TerminalTab; label: string; href: string }[] = [
   { tab: 'now', label: '[1] NOW', href: '/dashboard' },
   { tab: 'map', label: '[2] MAP', href: '/dashboard/map' },
-  { tab: 'venture', label: '[3] VENTURE', href: '/dashboard/venture' },
+  { tab: 'venture', label: '[3] BOOK', href: '/dashboard/venture' },
   { tab: 'bots', label: '[4] BOTS', href: '/dashboard/bots' },
-  { tab: 'tape', label: '[5] TAPE', href: '/dashboard/tape' },
-  { tab: 'prints', label: '[6] PRINTS', href: '/dashboard/prints' },
-  { tab: 'desk', label: '[7] DESK', href: '/dashboard/desk' },
+  { tab: 'tape', label: '[5] RECORD', href: '/dashboard/tape' },
+  { tab: 'prints', label: '[6] ENTRIES', href: '/dashboard/prints' },
+  { tab: 'desk', label: '[7] FILE', href: '/dashboard/desk' },
 ];
 
 export async function headerStatusFromFeeds(): Promise<TerminalStatus> {

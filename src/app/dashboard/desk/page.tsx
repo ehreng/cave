@@ -34,7 +34,7 @@ export default async function DeskPage() {
       ]}
     >
       <section className="panel">
-        <h2>DESK</h2>
+        <h2>FILE</h2>
         <p className="meta">
           Case notes for this passkey. Stored here. Included in export. An empty desk stays empty.
         </p>

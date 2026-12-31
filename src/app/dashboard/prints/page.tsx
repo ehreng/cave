@@ -34,7 +34,7 @@ export default async function PrintsPage() {
       ]}
     >
       <section className="panel">
-        <h2>PRINTS</h2>
+        <h2>ENTRIES</h2>
         <p className="meta">
           Wallet rows you enter. The size is yours and is labeled USER. Cave does not
           store a quality score, and this table has no column for one.
@@ -42,7 +42,7 @@ export default async function PrintsPage() {
         <PrintComposer />
         {prints.length === 0 ? (
           <LaneList
-            label="Prints"
+            label="Entries"
             count={`0 of ${PRINT_CAP}`}
             items={[
               {

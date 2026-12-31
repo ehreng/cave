@@ -1,5 +1,5 @@
 import ProvenanceBadge from './ProvenanceBadge';
-import { getResilience } from '@/lib/feeds';
+import { getResilience, getSpaceWeather } from '@/lib/feeds';
 
 /**
  * RESILIENCE / SHTF rail — server component.
@@ -24,8 +24,9 @@ function fmt(iso: string | null): string {
 }
 
 export default async function ResilienceRail() {
-  const feed = await getResilience();
+  const [feed, space] = await Promise.all([getResilience(), getSpaceWeather()]);
   const { items, failedSources, counts } = feed.data;
+  const sw = space.data;
   return (
     <aside className="panel area-rail rr-panel" id="panel-rail" aria-label="Resilience">
       <h2>
@@ -42,6 +43,21 @@ export default async function ResilienceRail() {
         {failedSources.length > 0 && feed.status !== 'OFFLINE'
           ? ` · down: ${failedSources.join(', ')}`
           : ''}
+      </div>
+      <div className="meta rr-counts num">
+        SPACE{' '}
+        <ProvenanceBadge
+          status={space.status}
+          source={space.source}
+          asOf={space.asOf ? fmt(space.asOf) : null}
+        />
+        {space.status === 'OFFLINE'
+          ? ' NOAA SWPC fetch failed.'
+          : ` R ${sw.radio ?? '—'} ${sw.radioText ?? ''} · S ${sw.solar ?? '—'} ${sw.solarText ?? ''} · G ${sw.geomagnetic ?? '—'} ${sw.geomagneticText ?? ''} · Kp ${sw.kp ?? '—'}`}
+        {sw.forecastGeomagnetic !== null
+          ? ` · forecast G ${sw.forecastGeomagnetic}${sw.forecastDate ? ` ${sw.forecastDate}` : ''}`
+          : ''}
+        {sw.alertLine ? ` · ${sw.alertCode ?? 'msg'} ${sw.alertLine}` : ''}
       </div>
       {feed.status === 'OFFLINE' ? (
         <p className="meta rr-offline">
