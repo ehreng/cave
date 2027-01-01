@@ -47,7 +47,8 @@ const nextConfig = {
       { source: '/:path*', headers: securityHeaders },
       { source: '/dashboard', headers: noStore },
       { source: '/dashboard/:path*', headers: noStore },
-      { source: '/api/:path*', headers: noStore },
+      // Token-gated feed sets its own Cache-Control (private, 15s on 200).
+      { source: '/api/((?!feed/v1$).*)', headers: noStore },
     ];
   },
 };

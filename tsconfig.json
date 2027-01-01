@@ -25,6 +25,7 @@
       }
     ],
     "resolveJsonModule": true,
+    "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "strict": true,
     "target": "ES2022"
